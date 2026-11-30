@@ -1,0 +1,4 @@
+# raw downloaded asset packs (large; final processed art lives in assets_final/)
+assets_src/
+__pycache__/
+*.txt
