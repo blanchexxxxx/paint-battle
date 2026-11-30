@@ -310,6 +310,7 @@ let grid = new Uint8Array(TOTAL);
 let paintT = new Float32Array(TOTAL);
 let counts = [TOTAL, 0, 0];
 const encDirty = [false, false, false];
+const newCells = [[], [], []];    // cells each player painted since their last enclosure check
 let players = [], items = [], particles = [], floaters = [];
 let timeLeft = GAME_TIME, countT = 0, lastCount = 0, itemTimer = 0, lastTick = 99;
 let now = 0, overT = 0, winner = 0, bumpCD = 0, goT = 0, muteTipT = 0, bannerT = 0, warned = false;
@@ -318,7 +319,7 @@ function makePlayer(id, s, name, ai) {
   const p1 = id === 1;
   return {
     id, ch: CHARS[s.idx], c: PALETTE[s.color], name,
-    ai: ai ? { lv: aiLevel, plan: [], think: 0, stuckT: 0, lx: 0, ly: 0 } : null,
+    ai: ai ? { lv: aiLevel, plan: [], think: 0, stuckT: 0, lx: 0, ly: 0, dir: p1 ? 0 : Math.PI, phase: Math.random() * 6, pauseT: 0, wpT: 0 } : null,
     x: BX + (p1 ? 5.5 : COLS - 5.5) * CELL, y: BY + (ROWS / 2) * CELL,
     kx: 0, ky: 0, speedT: 0, frozenT: 0, squash: 0, face: p1 ? 1 : -1,
     keys: p1 ? (mode === "pve" ? [["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"], ["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]]
@@ -332,7 +333,7 @@ function defaultName(pi) { return isAI(pi) ? `${L().cpu}·${L()[DIFFS[aiLevel]]}
 const pname = p => p.name || defaultName(p.id - 1);
 function resetGame() {
   grid = new Uint8Array(TOTAL); paintT = new Float32Array(TOTAL);
-  counts = [TOTAL, 0, 0]; encDirty.fill(false);
+  counts = [TOTAL, 0, 0]; encDirty.fill(false); newCells.forEach(a => a.length = 0);
   players = [0, 1].map(i => makePlayer(i + 1, sel[i], nameIn[i].value.trim().slice(0, 8), isAI(i)));
   items = []; particles = []; floaters = [];
   timeLeft = GAME_TIME; itemTimer = 0; lastTick = 99; winner = 0; goT = 0; bannerT = 0; warned = false;
@@ -476,22 +477,25 @@ addEventListener("pointerup", () => { drag = null; });
 cv.addEventListener("pointerleave", () => { if (!drag) { mouse.x = mouse.y = -1; } });
 
 // ---------------------------------------------------------------- gameplay
-function paint(cx, cy, owner, delay = 0) {
+function paint(cx, cy, owner, delay = 0, track = true) {
   if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return false;
   const i = cy * COLS + cx;
   if (grid[i] === owner) return false;
   counts[grid[i]]--; counts[owner]++;
   grid[i] = owner; paintT[i] = now + delay;
-  encDirty[owner] = true;
+  if (track) { encDirty[owner] = true; newCells[owner].push(i); }
   return true;
 }
 function cellOf(p) { return [clamp(Math.floor((p.x - BX) / CELL), 0, COLS - 1), clamp(Math.floor((p.y - BY) / CELL), 0, ROWS - 1)]; }
 function paintAt(p) { const [cx, cy] = cellOf(p); paint(cx, cy, p.id); }
 
-// Go-style capture: every cell that can't reach the board edge without crossing
-// the owner's colour is enclosed → it becomes the owner's (opponent cells included).
+// Go-style capture: a region that can't reach the board edge without crossing the owner's colour
+// is enclosed. Only regions that the owner's *newly painted* cells just sealed are captured, so an
+// opponent standing inside an already-captured area can keep painting there (until it is surrounded again).
 const encSeen = new Uint8Array(TOTAL), encStack = new Int32Array(TOTAL);
 function checkEnclose(id) {
+  const seeds = newCells[id]; newCells[id] = [];
+  if (!seeds.length) return 0;
   encSeen.fill(0);
   let sp = 0;
   const push = i => { if (!encSeen[i] && grid[i] !== id) { encSeen[i] = 1; encStack[sp++] = i; } };
@@ -504,15 +508,33 @@ function checkEnclose(id) {
     if (i >= COLS) push(i - COLS);
     if (i < TOTAL - COLS) push(i + COLS);
   }
-  let n = 0, sx = 0, sy = 0;
-  for (let i = 0; i < TOTAL; i++) if (!encSeen[i] && grid[i] !== id) { n++; sx += i % COLS; sy += (i / COLS) | 0; }
-  if (!n) return 0;
-  const mx = sx / n, my = sy / n;
-  for (let i = 0; i < TOTAL; i++) {
-    if (!encSeen[i] && grid[i] !== id) {
-      const x = i % COLS, y = (i / COLS) | 0;
-      paint(x, y, id, Math.min(0.45, Math.hypot(x - mx, y - my) * 0.03));
+  // collect enclosed components touching (8-neighbourhood) a cell the owner just painted
+  const cap = [];
+  const grab = i => { if (!encSeen[i] && grid[i] !== id) { encSeen[i] = 2; encStack[sp++] = i; cap.push(i); } };
+  for (const c of seeds) {
+    if (grid[c] !== id) continue;
+    const cx = c % COLS, cy = (c / COLS) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+      grab(ny * COLS + nx);
+      while (sp) {
+        const i = encStack[--sp], x = i % COLS;
+        if (x > 0) grab(i - 1);
+        if (x < COLS - 1) grab(i + 1);
+        if (i >= COLS) grab(i - COLS);
+        if (i < TOTAL - COLS) grab(i + COLS);
+      }
     }
+  }
+  const n = cap.length;
+  if (!n) return 0;
+  let sx = 0, sy = 0;
+  for (const i of cap) { sx += i % COLS; sy += (i / COLS) | 0; }
+  const mx = sx / n, my = sy / n;
+  for (const i of cap) {
+    const x = i % COLS, y = (i / COLS) | 0;
+    paint(x, y, id, Math.min(0.45, Math.hypot(x - mx, y - my) * 0.03), false);
   }
   const p = players[id - 1], px = BX + (mx + .5) * CELL, py = BY + (my + .5) * CELL;
   if (n >= 3) floatText(px, py, L().enclose(n), p.c.dark, n >= 20 ? 24 : 18);
@@ -623,68 +645,99 @@ function clampToBoard(p) {
 }
 
 // ---------------------------------------------------------------- CPU opponent
+// The CPU steers like a person: it turns gradually toward waypoints, wobbles a little, draws loops as
+// irregular round blobs (never perfect squares), raids the opponent's colour and detours for items.
 const AI_LV = [
-  { speed: .68, react: 1.1, item: 4,  loop: 0,   samples: 1,  maxW: 4 },   // easy: wanders, rarely chases items
-  { speed: .86, react: .5,  item: 8,  loop: .55, samples: 5,  maxW: 6 },   // normal: sometimes draws loops
-  { speed: 1.06, react: .15, item: 14, loop: .9,  samples: 16, maxW: 8 },   // hard: plans the best loops, grabs items
+  // easy: slow, wobbly, hesitates now and then, small loops only occasionally
+  { speed: .7,  turn: 3.4, wobble: .6,  react: 1.1, item: 5,  loop: .2,  samples: 3,  rMin: 1.8, rMax: 3,   pause: .3,  raid: 0 },
+  // normal: mixes wandering, raids and medium loops
+  { speed: .88, turn: 5,   wobble: .38, react: .5,  item: 9,  loop: .5,  samples: 7,  rMin: 2,   rMax: 4,   pause: .08, raid: .3 },
+  // hard: a bit faster than a human, picks the most valuable loops, raids your colour, grabs items
+  { speed: 1.04, turn: 7,  wobble: .22, react: .2,  item: 14, loop: .6,  samples: 16, rMin: 2.4, rMax: 5.2, pause: 0,   raid: .6 },
 ];
+const wrapAng = a => Math.atan2(Math.sin(a), Math.cos(a));
+const toPx = (x, y) => ({ x: BX + clamp(x, .8, COLS - .8) * CELL, y: BY + clamp(y, .8, ROWS - .8) * CELL });
 function aiPlan(p) {
-  const A = p.ai, cfg = AI_LV[A.lv], [cx, cy] = cellOf(p);
-  const val = (x, y) => { const g = grid[y * COLS + x]; return g === p.id ? 0 : g === 0 ? 1 : 1.6; };
+  const A = p.ai, cfg = AI_LV[A.lv];
+  const gx = (p.x - BX) / CELL, gy = (p.y - BY) / CELL;          // position in (fractional) cells
+  const val = (x, y) => {
+    const g = grid[clamp(y | 0, 0, ROWS - 1) * COLS + clamp(x | 0, 0, COLS - 1)];
+    return g === p.id ? 0 : g === 0 ? 1 : 1.3 + cfg.raid;
+  };
   if (Math.random() < cfg.loop) {
     let best = null, bestS = -1;
     for (let n = 0; n < cfg.samples; n++) {
-      const w = 3 + Math.floor(Math.random() * (cfg.maxW - 2)), h = 3 + Math.floor(Math.random() * (cfg.maxW - 2));
-      let dx = cx < COLS / 2 ? 1 : -1, dy = cy < ROWS / 2 ? 1 : -1;
-      if (Math.random() < .35) dx = -dx;
-      if (Math.random() < .35) dy = -dy;
-      const x2 = clamp(cx + dx * w, 0, COLS - 1), y2 = clamp(cy + dy * h, 0, ROWS - 1);
-      if (Math.abs(x2 - cx) < 2 || Math.abs(y2 - cy) < 2) continue;
+      const r = cfg.rMin + Math.random() * (cfg.rMax - cfg.rMin), ry = r * (.7 + Math.random() * .6);
+      const ang = Math.random() * Math.PI * 2;
+      const cx = gx + Math.cos(ang) * r, cy = gy + Math.sin(ang) * ry;
+      if (cx - r < .6 || cx + r > COLS - .6 || cy - ry < .6 || cy + ry > ROWS - .6) continue;
       let s = 0;
-      for (let y = Math.min(cy, y2); y <= Math.max(cy, y2); y++)
-        for (let x = Math.min(cx, x2); x <= Math.max(cx, x2); x++) s += val(x, y);
-      s /= (Math.abs(x2 - cx) + Math.abs(y2 - cy)) * 2;
-      if (s > bestS) { bestS = s; best = [x2, y2]; }
+      for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
+        for (let x = Math.floor(cx - r); x <= cx + r; x++)
+          if (((x + .5 - cx) / r) ** 2 + ((y + .5 - cy) / ry) ** 2 < 1) s += val(x, y);
+      s /= Math.PI * (r + ry);                                       // value per cell walked
+      if (A.lv === 0) s += Math.random() * .5;
+      if (s > bestS) { bestS = s; best = { cx, cy, r, ry }; }
     }
     if (best) {
-      const [x2, y2] = best;
-      A.plan = [{ cx: x2, cy }, { cx: x2, cy: y2 }, { cx, cy: y2 }, { cx, cy }];
+      const k = 6 + Math.floor(Math.random() * 3), a0 = Math.atan2(gy - best.cy, gx - best.cx);
+      const dir = Math.random() < .5 ? 1 : -1;
+      A.plan = [];
+      for (let i = 1; i <= k; i++) {
+        const a = a0 + dir * i * Math.PI * 2 / k, j = i === k ? 1 : .78 + Math.random() * .4;
+        A.plan.push(toPx(best.cx + Math.cos(a) * best.r * j, best.cy + Math.sin(a) * best.ry * j));
+      }
+      const a = a0 + dir * Math.PI / k;                              // run a little past the start to seal it
+      A.plan.push(toPx(best.cx + Math.cos(a) * best.r, best.cy + Math.sin(a) * best.ry));
       return;
     }
   }
+  // wander / raid toward a valuable spot along a curved path
   let best = null, bestS = -1e9;
-  for (let n = 0; n < Math.max(2, cfg.samples); n++) {
-    const x = clamp(cx + Math.round((Math.random() * 2 - 1) * 10), 1, COLS - 2);
-    const y = clamp(cy + Math.round((Math.random() * 2 - 1) * 8), 1, ROWS - 2);
+  const range = A.lv === 2 ? 14 : 10;
+  for (let n = 0; n < Math.max(3, cfg.samples); n++) {
+    const x = clamp(gx + (Math.random() * 2 - 1) * range, 1, COLS - 2), y = clamp(gy + (Math.random() * 2 - 1) * range * .8, 1, ROWS - 2);
     let s = 0;
     for (let yy = -1; yy <= 1; yy++) for (let xx = -1; xx <= 1; xx++) s += val(x + xx, y + yy);
-    s -= Math.hypot(x - cx, y - cy) * .05 + (A.lv === 0 ? Math.random() * 6 : 0);
-    if (s > bestS) { bestS = s; best = { cx: x, cy: y }; }
+    s -= Math.hypot(x - gx, y - gy) * .06 + (A.lv === 0 ? Math.random() * 6 : Math.random());
+    if (s > bestS) { bestS = s; best = { x, y }; }
   }
-  A.plan = [best];
+  const mx = (gx + best.x) / 2, my = (gy + best.y) / 2, dx = best.x - gx, dy = best.y - gy;
+  const bend = (Math.random() * 2 - 1) * .35;                        // bow the path sideways
+  A.plan = [toPx(mx - dy * bend, my + dx * bend), toPx(best.x, best.y)];
 }
-function aiInput(p, dt, tol) {
+function aiInput(p, dt) {
   const A = p.ai, cfg = AI_LV[A.lv];
   A.think -= dt;
   if (A.think <= 0) {
     A.think = cfg.react * (0.7 + Math.random() * .6);
-    const [cx, cy] = cellOf(p);
-    let near = null, nd = cfg.item + 1;
-    for (const it of items) { const d = Math.abs(it.cx - cx) + Math.abs(it.cy - cy); if (d < nd) { nd = d; near = it; } }
-    if (near && !(A.plan[0] && A.plan[0].item === near)) A.plan.unshift({ cx: near.cx, cy: near.cy, item: near });
+    let near = null, nd = cfg.item * CELL;
+    for (const it of items) { const d = Math.hypot(it.x - p.x, it.y - p.y); if (d < nd) { nd = d; near = it; } }
+    if (near && !(A.plan[0] && A.plan[0].item === near)) { A.plan.unshift({ x: near.x, y: near.y, item: near }); A.wpT = 0; }
   }
   while (A.plan.length && A.plan[0].item && !items.includes(A.plan[0].item)) A.plan.shift();
-  if (!A.plan.length) aiPlan(p);
-  const wp = A.plan[0];
-  // edge-cell centres are unreachable (player radius > half a cell), so aim at the nearest reachable point
-  const tx = clamp(BX + (wp.cx + .5) * CELL, BX + PR, BX + BW - PR);
-  const ty = clamp(BY + (wp.cy + .5) * CELL, BY + PR, BY + BH - PR);
-  const dx = tx - p.x, dy = ty - p.y;
-  if (Math.abs(dx) <= tol && Math.abs(dy) <= tol) { A.plan.shift(); return [0, 0]; }
-  A.stuckT = Math.hypot(p.x - A.lx, p.y - A.ly) < 0.2 ? A.stuckT + dt : 0;
+  if (A.pauseT > 0) { A.pauseT -= dt; return [0, 0]; }
+  if (!A.plan.length) {
+    aiPlan(p); A.wpT = 0;
+    if (Math.random() < cfg.pause) { A.pauseT = .25 + Math.random() * .5; return [0, 0]; }
+  }
+  let wp = A.plan[0];
+  A.wpT += dt;
+  if (Math.hypot(wp.x - p.x, wp.y - p.y) < (wp.item ? 7 : 12) || A.wpT > 3.5) {
+    A.plan.shift(); A.wpT = 0;
+    if (!A.plan.length) return [Math.cos(A.dir), Math.sin(A.dir)];
+    wp = A.plan[0];
+  }
+  const dx = wp.x - p.x, dy = wp.y - p.y, dist = Math.hypot(dx, dy);
+  const want = Math.atan2(dy, dx) + Math.sin(now * 2.3 + A.phase) * cfg.wobble * clamp(dist / 80, 0, 1);
+  const diff = wrapAng(want - A.dir);
+  A.dir = wrapAng(A.dir + clamp(diff, -cfg.turn * dt, cfg.turn * dt));
+  // stuck against a wall / the other player → pick something new
+  A.stuckT = Math.hypot(p.x - A.lx, p.y - A.ly) < 0.3 ? A.stuckT + dt : 0;
   A.lx = p.x; A.ly = p.y;
-  if (A.stuckT > .6) { A.plan = []; A.stuckT = 0; }
-  return Math.abs(dx) > tol ? [Math.sign(dx), 0] : [0, Math.sign(dy)];   // axis-aligned → clean loop edges
+  if (A.stuckT > .5) { A.plan = []; A.stuckT = 0; A.dir += Math.PI * (.5 + Math.random()); }
+  const throttle = Math.abs(diff) > 1.3 && dist < 50 ? .45 : 1;     // ease off while turning sharply
+  return [Math.cos(A.dir) * throttle, Math.sin(A.dir) * throttle];
 }
 
 function updatePlayers(dt) {
@@ -695,7 +748,7 @@ function updatePlayers(dt) {
     const sp = BASE_SPEED * (p.speedT > 0 ? BOOST : 1) * (p.ai ? AI_LV[p.ai.lv].speed : 1);
     let ix = 0, iy = 0;
     if (p.frozenT <= 0) {
-      if (p.ai) [ix, iy] = aiInput(p, dt, Math.max(3, sp * dt * 1.1));
+      if (p.ai) [ix, iy] = aiInput(p, dt);
       else {
         const k = list => list.some(c => keys.has(c));
         if (k(p.keys[0])) iy -= 1;
@@ -704,8 +757,8 @@ function updatePlayers(dt) {
         if (k(p.keys[3])) ix += 1;
       }
     }
-    const len = Math.hypot(ix, iy) || 1;
-    if (ix) p.face = ix > 0 ? 1 : -1;
+    const len = Math.max(1, Math.hypot(ix, iy));             // AI may steer with analog (<1) input
+    if (Math.abs(ix) > .3) p.face = ix > 0 ? 1 : -1;
     p.x += (ix / len * sp + p.kx) * dt;
     p.y += (iy / len * sp + p.ky) * dt;
     const k = Math.exp(-7 * dt); p.kx *= k; p.ky *= k;
