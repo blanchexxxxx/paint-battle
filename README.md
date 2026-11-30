@@ -3,7 +3,9 @@
 A two-player local web game, made for a zemi demo.
 Each player paints the floor in their own colour; whoever owns more of the floor when the 60 seconds run out wins.
 
-**How to play: double-click `index.html`.** It is a single file with no external libraries and no network access. It works in Chrome or Edge.
+**Play online: https://blanchexxxxx.github.io/paint-battle/**
+
+**Play locally: double-click `index.html`.** It is a single file with no external libraries and no network access. It works in Chrome or Edge.
 
 | | Player | Movement |
 |---|---|---|
