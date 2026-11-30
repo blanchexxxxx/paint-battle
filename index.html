@@ -339,7 +339,7 @@ function resetGame() {
   for (const p of players) paintAt(p);
 }
 function startMatch() { resetGame(); state = "count"; countT = 3; lastCount = 4; SFX.start(); }
-function goMenu() { state = "menu"; items = []; particles = []; floaters = []; }
+function goMenu() { drag = null; state = "menu"; items = []; particles = []; floaters = []; }
 function goSelect(m) {
   mode = m; state = "select"; sel[0].ready = sel[1].ready = false; selGoT = 0;
 }
@@ -351,6 +351,7 @@ const BLOCK = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight
 addEventListener("keydown", e => {
   audio();
   if (e.target && e.target.tagName === "INPUT") {      // typing a name: don't drive the game
+    if (e.isComposing || e.keyCode === 229) return;     // IME composition in progress
     if (e.key === "Enter" || e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.target.blur(); }
     return;
   }
@@ -675,7 +676,10 @@ function aiInput(p, dt, tol) {
   while (A.plan.length && A.plan[0].item && !items.includes(A.plan[0].item)) A.plan.shift();
   if (!A.plan.length) aiPlan(p);
   const wp = A.plan[0];
-  const dx = BX + (wp.cx + .5) * CELL - p.x, dy = BY + (wp.cy + .5) * CELL - p.y;
+  // edge-cell centres are unreachable (player radius > half a cell), so aim at the nearest reachable point
+  const tx = clamp(BX + (wp.cx + .5) * CELL, BX + PR, BX + BW - PR);
+  const ty = clamp(BY + (wp.cy + .5) * CELL, BY + PR, BY + BH - PR);
+  const dx = tx - p.x, dy = ty - p.y;
   if (Math.abs(dx) <= tol && Math.abs(dy) <= tol) { A.plan.shift(); return [0, 0]; }
   A.stuckT = Math.hypot(p.x - A.lx, p.y - A.ly) < 0.2 ? A.stuckT + dt : 0;
   A.lx = p.x; A.ly = p.y;
