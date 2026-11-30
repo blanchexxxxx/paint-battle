@@ -9,13 +9,17 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT / "src" / "game.html"
 OUT = ROOT / "index.html"
 ART = ROOT / "assets_final"
+CHARS = ["pig", "narwhal", "rabbit", "chick", "penguin", "panda", "owl", "bear"]
 FILES = {
-    "p1": "p1.png",
-    "p2": "p2.png",
+    **{f"ch_{c}": f"ch_{c}.png" for c in CHARS},
+    **{f"icon_{k}": f"icon_{k}.png" for k in ("speed", "bomb", "freeze")},
     "bg": "bg.jpg",
     "deco_cloud1": "deco_cloud1.png",
     "deco_cloud2": "deco_cloud2.png",
 }
+CREDIT = ('Art: <a href="https://kenney.nl" target="_blank">Kenney</a> (CC0) · Item icons: '
+          '<a href="https://github.com/jdecked/twemoji" target="_blank">Twemoji</a> © Twitter, Inc &amp; contributors, '
+          '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a> (modified)')
 MIME = {".png": "image/png", ".jpg": "image/jpeg"}
 
 assets = {}
@@ -26,7 +30,7 @@ for key, name in FILES.items():
 block = (
     "// @@ASSETS_BEGIN\n"
     f"const ASSETS = {json.dumps(assets)};\n"
-    'const CREDIT_TEXT = "Art: Kenney.nl (CC0)";\n'
+    f"const CREDIT_TEXT = {json.dumps(CREDIT)};\n"
     "// @@ASSETS_END"
 )
 html = SRC.read_text(encoding="utf-8")
