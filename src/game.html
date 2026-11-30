@@ -36,7 +36,7 @@ const PAD = 16, HUD = 84;
 const BX = PAD, BY = HUD, BW = COLS * CELL, BH = ROWS * CELL;
 const W = BW + PAD * 2, H = HUD + BH + PAD;
 const GAME_TIME = 60, ITEM_EVERY = 8, MAX_ITEMS = 4;
-const BASE_SPEED = 150, BOOST = 1.7, PR = 13, KNOCK = 340;
+const BASE_SPEED = 150, BOOST = 1.7, PR = 15, KNOCK = 340;
 
 const COL = {
   board: "#e9ebec", line: "#d8dcdf", ink: "#4a5560", soft: "#8a949c",
@@ -142,7 +142,7 @@ addEventListener("keydown", e => {
   if (e.repeat) return;
   if (e.code === "Space") onSpace();
   if (e.code === "KeyM") { muted = !muted; }
-  if (e.code === "Escape" && state !== "title") { state = "title"; items = []; }
+  if (e.code === "Escape" && state !== "title") { state = "title"; items = []; particles = []; floaters = []; }
 });
 addEventListener("keyup", e => keys.delete(e.code));
 addEventListener("blur", () => keys.clear());
@@ -154,7 +154,7 @@ let paintT = new Float32Array(TOTAL);
 let counts = [TOTAL, 0, 0];
 let players = [], items = [], particles = [], floaters = [];
 let timeLeft = GAME_TIME, countT = 0, lastCount = 0, itemTimer = 0, lastTick = 99;
-let now = 0, overT = 0, winner = 0, bumpCD = 0;
+let now = 0, overT = 0, winner = 0, bumpCD = 0, goT = 0;
 
 function makePlayer(id) {
   const p1 = id === 1;
@@ -241,8 +241,9 @@ function update(dt) {
     countT -= dt;
     const n = Math.ceil(countT);
     if (n !== lastCount) { lastCount = n; SFX.count(n); }
-    if (countT <= 0) { state = "play"; }
+    if (countT <= 0) { state = "play"; goT = .6; }
   } else if (state === "play") {
+    goT = Math.max(0, goT - dt);
     timeLeft -= dt;
     const sec = Math.ceil(timeLeft);
     if (sec <= 5 && sec >= 1 && sec !== lastTick) { lastTick = sec; SFX.tick(sec); }
@@ -251,6 +252,7 @@ function update(dt) {
     updatePlayers(dt);
     if (timeLeft <= 0) {
       timeLeft = 0; state = "over"; overT = 0;
+      for (const p of players) { p.trail = []; p.speedT = 0; }
       winner = counts[1] > counts[2] ? 1 : counts[2] > counts[1] ? 2 : 0;
       SFX.end();
       const wc = winner === 1 ? COL.p1 : winner === 2 ? COL.p2 : null;
@@ -273,6 +275,13 @@ function update(dt) {
   floaters = floaters.filter(f => f.t < 1);
 }
 
+function clampToBoard(p) {
+  if (p.x < BX + PR) { p.x = BX + PR; p.kx = Math.abs(p.kx) * .5; }
+  if (p.x > BX + BW - PR) { p.x = BX + BW - PR; p.kx = -Math.abs(p.kx) * .5; }
+  if (p.y < BY + PR) { p.y = BY + PR; p.ky = Math.abs(p.ky) * .5; }
+  if (p.y > BY + BH - PR) { p.y = BY + BH - PR; p.ky = -Math.abs(p.ky) * .5; }
+}
+
 function updatePlayers(dt) {
   for (const p of players) {
     p.speedT = Math.max(0, p.speedT - dt);
@@ -291,10 +300,7 @@ function updatePlayers(dt) {
     p.x += (ix / len * sp + p.kx) * dt;
     p.y += (iy / len * sp + p.ky) * dt;
     const k = Math.exp(-7 * dt); p.kx *= k; p.ky *= k;
-    if (p.x < BX + PR) { p.x = BX + PR; p.kx = Math.abs(p.kx) * .5; }
-    if (p.x > BX + BW - PR) { p.x = BX + BW - PR; p.kx = -Math.abs(p.kx) * .5; }
-    if (p.y < BY + PR) { p.y = BY + PR; p.ky = Math.abs(p.ky) * .5; }
-    if (p.y > BY + BH - PR) { p.y = BY + BH - PR; p.ky = -Math.abs(p.ky) * .5; }
+    clampToBoard(p);
     if (p.speedT > 0) { p.trail.push({ x: p.x, y: p.y, t: now }); }
     p.trail = p.trail.filter(t => now - t.t < .25);
   }
@@ -313,6 +319,7 @@ function updatePlayers(dt) {
     }
   }
   for (const p of players) {
+    clampToBoard(p);
     paintAt(p);
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
@@ -403,6 +410,7 @@ function drawPlayers() {
   for (const p of players) {
     for (const t of p.trail) {
       const a = 1 - (now - t.t) / .25;
+      if (a <= 0) continue;
       ctx.fillStyle = p.c.paint; ctx.globalAlpha = a * .5;
       ctx.beginPath(); ctx.arc(t.x, t.y, PR * a, 0, 7); ctx.fill();
     }
@@ -571,6 +579,15 @@ function drawCount() {
   ctx.restore();
 }
 
+function drawGo() {
+  const f = goT / .6;
+  ctx.save(); ctx.translate(W / 2, BY + BH / 2); ctx.scale(1 + (1 - f) * .5, 1 + (1 - f) * .5); ctx.globalAlpha = f;
+  ctx.lineWidth = 10; ctx.strokeStyle = "#fff"; ctx.lineJoin = "round";
+  ctx.font = `900 96px "PingFang SC","Microsoft YaHei",sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.strokeText("GO!", 0, 0); ctx.fillStyle = "#8f8aa8"; ctx.fillText("GO!", 0, 0);
+  ctx.restore();
+}
+
 function drawOver() {
   const e = Math.min(1, overT / .5);
   ctx.fillStyle = `rgba(250,250,248,${.72 * e})`; ctx.fillRect(0, 0, W, H);
@@ -607,16 +624,17 @@ function render() {
   if (state === "title") { drawTitle(); drawParticles(); return; }
   drawBoard(); drawItems(); drawPlayers(); drawParticles(); drawHUD();
   if (state === "count") drawCount();
+  if (state === "play" && goT > 0) drawGo();
   if (state === "over") drawOver();
 }
 
 // ---------------------------------------------------------------- loop
 let last = performance.now();
 function frame(t) {
-  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
   now += dt;
   update(dt); render();
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
@@ -625,7 +643,7 @@ window.PB = {
   get state() { return state; }, get counts() { return counts; }, get players() { return players; },
   get items() { return items; }, get timeLeft() { return timeLeft; }, get grid() { return grid; },
   set timeLeft(v) { timeLeft = v; }, spawnItem, step: (dt) => { update(dt); render(); },
-  get muted() { return muted; },
+  get muted() { return muted; }, get now() { return now; }, get goT() { return goT; }, get particles() { return particles; },
 };
 </script>
 </body>
