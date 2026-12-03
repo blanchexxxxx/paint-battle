@@ -33,3 +33,21 @@ Item icons (icon_speed.png, icon_bomb.png, icon_freeze.png): Twemoji graphics, C
 other contributors (maintained at https://github.com/jdecked/twemoji), licensed under **CC BY 4.0** —
 https://creativecommons.org/licenses/by/4.0/ — modified: rendered from SVG, resized to 96×96, saturation lowered
 (×0.85), white outline and soft shadow added. These three files are NOT CC0; attribution is required.
+
+### More Twemoji icons (CC BY 4.0, same attribution and modifications as the item icons above)
+
+| File | Depicts | Source | Original file | License |
+|---|---|---|---|---|
+| icon_slow.png | 🐌 snail — Slow item | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f40c.svg | CC BY 4.0 |
+| icon_brush.png | 🖌️ paintbrush — Brush item | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f58c.svg | CC BY 4.0 |
+| tile_lock.png | 🔒 lock — lock tile marker | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f512.svg | CC BY 4.0 |
+| tile_star.png | ⭐ star — bonus line ends | Twemoji — https://github.com/jdecked/twemoji | assets/svg/2b50.svg | CC BY 4.0 |
+| ab_pig.png | 🌀 cyclone — Pig skill (Roll) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f300.svg | CC BY 4.0 |
+| ab_narwhal.png | 💨 dash — Narwhal skill (Dash) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f4a8.svg | CC BY 4.0 |
+| ab_rabbit.png | 🧩 puzzle piece — Rabbit skill (Hop / Tetris piece) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f9e9.svg | CC BY 4.0 |
+| ab_chick.png | 🥚 egg — Chick skill (Egg) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f95a.svg | CC BY 4.0 |
+| ab_penguin.png | ⛸️ ice skate — Penguin skill (Skate) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/26f8.svg | CC BY 4.0 |
+| ab_panda.png | 🎋 bamboo — Panda skill (Bamboo) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f38b.svg | CC BY 4.0 |
+| ab_owl.png | ✂️ scissors — Owl skill (Slash) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/2702.svg | CC BY 4.0 |
+| ab_bear.png | 🐾 paw prints — Bear skill (Paw) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f43e.svg | CC BY 4.0 |
+
