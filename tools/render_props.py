@@ -1,0 +1,65 @@
+"""Render the board props (Kenney "Platformer Kit", CC0) to PNG textures with three.js in headless Chrome.
+usage: python render_props.py "<Platformer Kit>/Models/GLB format" <out_dir>
+top  = orthographic view straight down (floor / wall-top textures)
+front = orthographic view from the front (front faces of the slab and the walls)
+iso  = the board camera (lock / star markers)"""
+import base64, pathlib, sys
+from playwright.sync_api import sync_playwright
+GLB = pathlib.Path(sys.argv[1]); OUT = pathlib.Path(sys.argv[2]); OUT.mkdir(exist_ok=True)
+PAGE = """<!doctype html><html><body style="margin:0;background:transparent">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const loader = new GLTFLoader();
+// o: {yaw, pitch, px (pixels per model unit), fit (true = auto), size}
+window.renderModel = async (b64, base, o) => {
+  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+  const gltf = await new Promise((res, rej) => loader.parse(bin, base, res, rej));
+  const scene = new THREE.Scene(), root = gltf.scene;
+  const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  root.position.set(-c.x, -c.y, -c.z);
+  const pivot = new THREE.Group(); pivot.add(root); scene.add(pivot); pivot.rotation.y = (o.yaw || 0) * Math.PI / 180;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe2dcee, o.flat ? 2.6 : 1.72));
+  if (!o.flat) {
+    const key = new THREE.DirectionalLight(0xfff4e4, 1.55); key.position.set(-2.0, 4.6, 3.4); scene.add(key);
+    const rim = new THREE.DirectionalLight(0xe6eeff, .45); rim.position.set(3, 2, -3); scene.add(rim);
+  }
+  const p = (o.pitch || 0) * Math.PI / 180;
+  let w, h;
+  if (o.px) { w = o.w; h = o.h; } else { const r = Math.max(s.x, s.y, s.z) * 1.6; w = h = r; }
+  const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, .01, 100);
+  cam.position.set(0, Math.sin(p) * 10, Math.cos(p) * 10); if (o.pitch >= 89.9) cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+  const W = o.px ? Math.round(w * o.px) : o.size, H = o.px ? Math.round(h * o.px) : o.size;
+  renderer.setPixelRatio(1); renderer.setSize(W, H); renderer.render(scene, cam);
+  return { url: renderer.domElement.toDataURL("image/png"), size: [s.x, s.y, s.z], min: [box.min.x, box.min.y, box.min.z] };
+};
+window.ready = true;
+</script></body></html>"""
+# name: (model, view options)   px = pixels per model unit, w/h = framed size in model units
+SPECS = {
+  "floor_top":   ("block-snow-low", dict(pitch=90, px=256, w=1.0, h=1.0)),
+  "floor_front": ("block-snow-low", dict(pitch=0, px=256, w=1.0, h=0.5)),
+  "brick_top":   ("brick", dict(pitch=90, px=512, w=0.5, h=0.5)),
+  "brick_front": ("brick", dict(pitch=0, px=512, w=0.5, h=0.5)),
+  "planks_top":  ("platform", dict(pitch=90, px=256, w=1.0, h=1.0)),
+  "lock_iso":    ("lock", dict(yaw=-24, pitch=30, px=640, w=0.5, h=0.5)),
+  "star_iso":    ("star", dict(yaw=-20, pitch=24, px=640, w=0.5, h=0.5)),
+}
+with sync_playwright() as p:
+    b = p.chromium.launch(channel="chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+    pg = b.new_page(viewport={"width": 700, "height": 700}); errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.route("https://local.test/", lambda r: r.fulfill(body=PAGE, content_type="text/html"))
+    pg.route("**/Textures/*", lambda r: r.fulfill(body=next(GLB.rglob(r.request.url.split("/")[-1])).read_bytes(), content_type="image/png", headers={"Access-Control-Allow-Origin": "*"}))
+    pg.goto("https://local.test/"); pg.wait_for_function("window.ready === true", timeout=60000)
+    for name, (model, o) in SPECS.items():
+        r = pg.evaluate("([b,base,o]) => window.renderModel(b,base,o)", [base64.b64encode((GLB / f"{model}.glb").read_bytes()).decode(), "https://local.test/", o])
+        (OUT / f"{name}.png").write_bytes(base64.b64decode(r["url"].split(",")[1]))
+        print(name, [round(x, 2) for x in r["size"]])
+    if errs: print("ERRORS", errs[:3])
+    b.close()

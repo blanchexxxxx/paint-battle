@@ -1,6 +1,6 @@
 # Art credits
 
-All images below **except `icon_*.png`** are by **Kenney (Kenney Vleugels, www.kenney.nl)** and released under
+All images below **except `icon_*.png` and `ab_*.png`** are by **Kenney (Kenney Vleugels, www.kenney.nl)** and released under
 **Creative Commons Zero (CC0 1.0)** — public domain dedication, no attribution required
 (credit given here as a courtesy). License: https://creativecommons.org/publicdomain/zero/1.0/
 
@@ -12,6 +12,10 @@ Characters (hero_* / sp_*): the "Cube Pets" 3D models (GLB) were rendered to tra
 then saturation was lowered (×0.84), a soft dark rim (hero) or a white + dark rim (sprites) was added, and they were resized.
 The models themselves are unmodified.
 
+Board textures (floor_* / wall_* / tile_planks / tile_lock / tile_star): "Platformer Kit" 3D models rendered the same way
+(straight from above for tops, straight from the front for front faces, the board camera for lock and star),
+then softened (lower saturation, lightened) and resized.
+
 | File | Depicts | Source pack | Source page | Original file | License |
 |---|---|---|---|---|---|
 | hero_pig.png, sp_pig_f.png, sp_pig_b.png | Pink pig — selectable character (full-body portrait + in-game front/back sprites) | Cube Pets 2.0 | https://kenney.nl/assets/cube-pets | Models/GLB format/animal-pig.glb | CC0 1.0 |
@@ -22,6 +26,11 @@ The models themselves are unmodified.
 | hero_panda.png, sp_panda_f.png, sp_panda_b.png | Panda — selectable character (full-body portrait + in-game front/back sprites) | Cube Pets 2.0 | https://kenney.nl/assets/cube-pets | Models/GLB format/animal-panda.glb | CC0 1.0 |
 | hero_cat.png, sp_cat_f.png, sp_cat_b.png | Grey cat — selectable character (full-body portrait + in-game front/back sprites) | Cube Pets 2.0 | https://kenney.nl/assets/cube-pets | Models/GLB format/animal-cat.glb | CC0 1.0 |
 | hero_bear.png, sp_bear_f.png, sp_bear_b.png | Polar bear — selectable character (full-body portrait + in-game front/back sprites) | Cube Pets 2.0 | https://kenney.nl/assets/cube-pets | Models/GLB format/animal-polar.glb | CC0 1.0 |
+| floor_top.png, floor_front.png | White floor tile (top view) and the side of the slab (front view) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/block-snow-low.glb | CC0 1.0 |
+| wall_top.png, wall_front.png | Brick wall: top view and front view (low wall = 1 course, high wall = 3 courses) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/brick.glb | CC0 1.0 |
+| tile_planks.png | Wooden planks (top view) — "hard" floor that needs two coats of paint | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/platform.glb | CC0 1.0 |
+| tile_lock.png | Gold padlock — lock tile marker | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/lock.glb | CC0 1.0 |
+| tile_star.png | Gold star — bonus line ends | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/star.glb | CC0 1.0 |
 | bg.jpg | Pastel meadow: pale sky, clouds, soft green hills and trees | Background Elements Redux | https://opengameart.org/content/background-elements-redux | Backgrounds/backgroundColorGrass.png | CC0 1.0 |
 | bg_sky.jpg | Alternative: pale blue sky with clouds only | Background Elements Redux | https://opengameart.org/content/background-elements-redux | Backgrounds/backgroundEmpty.png | CC0 1.0 |
 | deco_cloud1.png | White cloud | Background Elements Redux | https://opengameart.org/content/background-elements-redux | PNG/Retina/cloud1.png | CC0 1.0 |
@@ -45,8 +54,6 @@ https://creativecommons.org/licenses/by/4.0/ — modified: rendered from SVG, re
 |---|---|---|---|---|
 | icon_slow.png | 🐌 snail — Slow item | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f40c.svg | CC BY 4.0 |
 | icon_brush.png | 🖌️ paintbrush — Brush item | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f58c.svg | CC BY 4.0 |
-| tile_lock.png | 🔒 lock — lock tile marker | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f512.svg | CC BY 4.0 |
-| tile_star.png | ⭐ star — bonus line ends | Twemoji — https://github.com/jdecked/twemoji | assets/svg/2b50.svg | CC BY 4.0 |
 | ab_pig.png | 🌀 cyclone — Pig skill (Roll) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f300.svg | CC BY 4.0 |
 | ab_elephant.png | 💨 dash — Elephant skill (Charge) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f4a8.svg | CC BY 4.0 |
 | ab_rabbit.png | 🧩 puzzle piece — Rabbit skill (Hop / Tetris piece) | Twemoji — https://github.com/jdecked/twemoji | assets/svg/1f9e9.svg | CC BY 4.0 |
@@ -65,5 +72,7 @@ https://creativecommons.org/licenses/by/4.0/ — modified: rendered from SVG, re
 ```
 python tools/render_models.py "<Cube Pets>/Models/GLB format" renders pig elephant bunny chick penguin panda cat polar
 python tools/make_character_art.py renders assets_final
+python tools/render_props.py "<Platformer Kit>/Models/GLB format" props
+python tools/make_props.py props assets_final
 python build.py
 ```
