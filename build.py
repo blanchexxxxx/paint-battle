@@ -9,9 +9,10 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT / "src" / "game.html"
 OUT = ROOT / "index.html"
 ART = ROOT / "assets_final"
-CHARS = ["pig", "narwhal", "rabbit", "chick", "penguin", "panda", "owl", "bear"]
+CHARS = ["pig", "elephant", "rabbit", "chick", "penguin", "panda", "cat", "bear"]
 FILES = {
-    **{f"ch_{c}": f"ch_{c}.png" for c in CHARS},
+    **{f"hero_{c}": f"hero_{c}.png" for c in CHARS},
+    **{f"sp_{c}_{v}": f"sp_{c}_{v}.png" for c in CHARS for v in "fb"},
     **{f"icon_{k}": f"icon_{k}.png" for k in ("speed", "bomb", "freeze", "slow", "brush")},
     **{f"ab_{c}": f"ab_{c}.png" for c in CHARS},
     "tile_lock": "tile_lock.png",

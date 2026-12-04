@@ -43,6 +43,7 @@
 ## ✨ Features
 
 - 👥 **2–4 players on one screen**: two people share one keyboard and CPUs fill any empty seats. Or pick **🤖 vs CPU** and take on Easy, Normal or Hard computer opponents
+- 🧊 **A 2.5D look with a fixed camera**: the board is a thick slab floating on water; floor tiles, paint and hard tiles have thickness and highlights, items hover and cast shadows, and the characters are full-body animals rendered from 3D models
 - 🐾 **8 animal characters**, each with its **own colour** and **own skill** (a dash, an egg bomb, Tetris pieces, diagonal half-cell cuts…)
 - 🗺️ **7 stages**, from the classic Meadow to a Random stage that's different every match, some with lakes, rocks and other holes
 - 🧩 **Special tiles**: lock tiles, hard tiles, bonus lines, and grey ink that randomly wipes out colour
@@ -101,13 +102,13 @@ Every cell you walk over turns your colour, and you can paint over your rivals' 
 | Character | Colour | Skill | Effect |
 |---|---|---|---|
 | Pig | 🌸 Pink | Roll | Paints a round blob around you (~21 cells) |
-| Narwhal | 🩵 Sky | Dash | Dashes 7 cells in the direction you're moving, leaving a 3-wide stripe |
+| Elephant | 🩵 Sky | Charge | Dashes 7 cells in the direction you're moving, leaving a 3-wide stripe |
 | Bunny | 💜 Lavender | Hop | Hops 5 cells (no painting or collisions in the air) and lands a giant random Tetris piece (I/O/T/L/J/S/Z, each block 2×2 cells) |
 | Chick | 🍋 Lemon | Egg | Drops an egg that bursts after 1.2 s into a big plus-shaped flower (17 cells) |
 | Penguin | 🧊 Aqua | Skate | Skates faster for 2 s, leaving a 3-wide trail |
 | Panda | 🎋 Lime | Bamboo | Paints a 3×3 area and permanently locks a plus of 5 cells in it (rivals can't repaint them) |
-| Owl | 🍑 Peach | Slash | Cuts a 13-long, 2-wide diagonal band whose edges are half-cell triangles, so a cell can be split diagonally between two owners ("½ cells") |
-| Bear | 🍫 Cocoa | Paw | Slams down a 4×4 block and slows rivals within 5 cells for 2 s |
+| Cat | 🍑 Peach | Scratch | Cuts a 13-long, 2-wide diagonal band whose edges are half-cell triangles, so a cell can be split diagonally between two owners ("½ cells") |
+| Polar Bear | 🍫 Cocoa | Paw | Slams down a 4×4 block and slows rivals within 5 cells for 2 s |
 
 ## 🗺️ Stages
 
@@ -183,7 +184,7 @@ The game is plain Canvas and vanilla JavaScript, with no third-party libraries.
 
 ## 🙏 Credits
 
-**Characters, background, clouds**: by [Kenney](https://www.kenney.nl), from [Animal Pack Redux](https://opengameart.org/content/animal-pack-redux) and [Background Elements Redux](https://opengameart.org/content/background-elements-redux), released under **CC0 1.0** (public domain). For this project the art was resized, desaturated and lightened to give it a soft pastel look.
+**Characters, background, clouds**: by [Kenney](https://www.kenney.nl), from [Cube Pets](https://kenney.nl/assets/cube-pets) (3D animal models, rendered to images with three.js) and [Background Elements Redux](https://opengameart.org/content/background-elements-redux), released under **CC0 1.0** (public domain). For this project the art was resized, desaturated and lightened to give it a soft pastel look.
 
 **All icons (items, special tiles, skills)**: [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc and other contributors, licensed under [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) (**not** CC0). Modified for this project. The game also shows this credit at the bottom right of the page.
 

@@ -51,7 +51,8 @@ const VOID = 255, INK = 9;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = n => Math.floor(Math.random() * n);
 
-const COL = { board: "#e6e9eb", hard: "#d3d7db", hardEdge: "#aeb4ba", line: "#d3d8dc", ink: "#b3bac3", inkDot: "#d8dde2",
+const COL = { board: "#eceef0", board2: "#e6e9ec", grout: "#d3d8dd", slab: "#b9c1c9", slab2: "#a5aeb8", sea: "#d6e6ee", sea2: "#c6dae6",
+  hard: "#c9ced4", hardSide: "#9aa2ab", hardEdge: "#aeb4ba", line: "#d3d8dc", ink: "#aab1bb", inkSide: "#838b96", inkDot: "#d8dde2",
   ink2: "#4a5560", soft: "#8a949c", accent: "#8f8aa8", alert: "#cf6f6f", gold: "#e2b64c" };
 // each character has its own soft paint colour
 const PALETTE = {
@@ -64,9 +65,16 @@ const PALETTE = {
   peach:    { key: "peach",    paint: "#f6c8a8", body: "#eea883", dark: "#b8734f", light: "#fcebdf" },
   cocoa:    { key: "cocoa",    paint: "#d6bca2", body: "#bd9c7c", dark: "#7d5d40", light: "#f2e8de" },
 };
-const CHARS = ["pig", "narwhal", "rabbit", "chick", "penguin", "panda", "owl", "bear"];
-const CHAR_COLOR = { pig: "pink", narwhal: "sky", rabbit: "lavender", chick: "lemon", penguin: "aqua", panda: "lime", owl: "peach", bear: "cocoa" };
-const ABIL_CD = { pig: 8, narwhal: 6, rabbit: 7, chick: 6, penguin: 10, panda: 10, owl: 8, bear: 9 };
+// mix two #rrggbb colours (t = 0 → a, 1 → b)
+function mix(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), x = p(a), y = p(b);
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+// every paint colour also gets a "side" shade (front face of the raised paint) and a highlight
+for (const k in PALETTE) { const c = PALETTE[k]; c.side = mix(c.paint, c.dark, .5); c.hi = mix(c.paint, "#ffffff", .5); }
+const CHARS = ["pig", "elephant", "rabbit", "chick", "penguin", "panda", "cat", "bear"];
+const CHAR_COLOR = { pig: "pink", elephant: "sky", rabbit: "lavender", chick: "lemon", penguin: "aqua", panda: "lime", cat: "peach", bear: "cocoa" };
+const ABIL_CD = { pig: 8, elephant: 6, rabbit: 7, chick: 6, penguin: 10, panda: 10, cat: 8, bear: 9 };
 const ITEMS = {
   speed:  { bg: "#f2d58c", fg: "#7d6220" },
   bomb:   { bg: "#eca088", fg: "#ffffff" },
@@ -75,6 +83,7 @@ const ITEMS = {
   brush:  { bg: "#f3b3c3", fg: "#8a3f55" },
 };
 const ITEM_TYPES = Object.keys(ITEMS);
+for (const k of ITEM_TYPES) { ITEMS[k].side = mix(ITEMS[k].bg, "#5a5560", .34); ITEMS[k].hi = mix(ITEMS[k].bg, "#ffffff", .55); }
 const DIFFS = ["easy", "normal", "hard"];
 const STAGE_KEYS = ["random", "meadow", "lake", "cross", "stones", "mini", "corridor"];
 const TETRO = { I: [[0, 0], [1, 0], [2, 0], [3, 0]], O: [[0, 0], [1, 0], [0, 1], [1, 1]], T: [[0, 0], [1, 0], [2, 0], [1, 1]],
@@ -108,16 +117,16 @@ const T = {
     master: "主音量", music: "音乐音量", sfx: "音效音量", language: "语言", back: "返回",
     setHint: "↑↓ 选择 · ←→ 调节 · Esc 返回",
     footer: "M 静音 · Esc 返回主菜单", mutedTip: "已静音（按 M 恢复）",
-    chars: { pig: "小猪", narwhal: "独角鲸", rabbit: "兔兔", chick: "小鸡", penguin: "企鹅", panda: "熊猫", owl: "猫头鹰", bear: "小熊" },
+    chars: { pig: "小猪", elephant: "小象", rabbit: "兔兔", chick: "小鸡", penguin: "企鹅", panda: "熊猫", cat: "小猫", bear: "白熊" },
     colors: { pink: "樱花粉", sky: "天空蓝", lavender: "薰衣草", lemon: "柠檬黄", aqua: "冰湖青", lime: "竹叶绿", peach: "蜜桃橙", cocoa: "可可棕" },
     abil: {
       pig: ["打滚", "原地打滚，把身边一大圈圆形区域（约 21 格）涂成自己的颜色"],
-      narwhal: ["冲刺", "朝移动方向猛冲 7 格，身后留下 3 格宽的长条"],
+      elephant: ["冲撞", "朝移动方向猛冲 7 格，身后留下 3 格宽的长条"],
       rabbit: ["跳跳", "向前跳 5 格，落地砸出一块放大的俄罗斯方块（形状随机）"],
       chick: ["下蛋", "放下一颗蛋，1.2 秒后孵化成十字形的大花"],
       penguin: ["滑冰", "2 秒内加速滑行，轨迹变成 3 格宽"],
       panda: ["竹林", "种下十字竹林：中间 5 格永久锁定，别人涂不掉"],
-      owl: ["斜切", "斜着切出一道 13 格长、2 格宽的斜带，两侧是半格三角"],
+      cat: ["猫爪", "斜着切出一道 13 格长、2 格宽的斜带，两侧是半格三角"],
       bear: ["熊掌", "拍出 4×4 的大方块，附近对手减速 2 秒"],
     },
   },
@@ -145,16 +154,16 @@ const T = {
     master: "マスター音量", music: "BGM 音量", sfx: "効果音 音量", language: "言語", back: "もどる",
     setHint: "↑↓ 選択 · ←→ 調整 · Esc もどる",
     footer: "M ミュート · Esc メニューへ", mutedTip: "ミュート中（M で解除）",
-    chars: { pig: "ブタ", narwhal: "イッカク", rabbit: "ウサギ", chick: "ヒヨコ", penguin: "ペンギン", panda: "パンダ", owl: "フクロウ", bear: "クマ" },
+    chars: { pig: "ブタ", elephant: "ゾウ", rabbit: "ウサギ", chick: "ヒヨコ", penguin: "ペンギン", panda: "パンダ", cat: "ネコ", bear: "シロクマ" },
     colors: { pink: "さくら", sky: "そら", lavender: "ラベンダー", lemon: "レモン", aqua: "アクア", lime: "わかば", peach: "ピーチ", cocoa: "ココア" },
     abil: {
       pig: ["ころころ", "その場で転がって、まわりの円形エリア（約21マス）を塗る"],
-      narwhal: ["ダッシュ", "進む向きに7マス突進し、3マス幅の帯を残す"],
+      elephant: ["とっしん", "進む向きに7マス突進し、3マス幅の帯を残す"],
       rabbit: ["ぴょんぴょん", "5マス先へジャンプ。着地点に大きなテトリス型ブロック（形はランダム）"],
       chick: ["たまご", "たまごを置く。1.2秒後に十字の花がパッと咲く"],
       penguin: ["スケート", "2秒間すべって加速、軌跡が3マス幅になる"],
       panda: ["竹林", "十字の竹林を植える。中央5マスは永久ロックで上書き不可"],
-      owl: ["ななめ斬り", "長さ13・幅2マスの斜めの帯を切り出す。両側は半マスの三角"],
+      cat: ["ひっかき", "長さ13・幅2マスの斜めの帯を切り出す。両側は半マスの三角"],
       bear: ["クマパンチ", "4×4の大ブロックを塗り、近くの相手を2秒スローに"],
     },
   },
@@ -182,16 +191,16 @@ const T = {
     master: "Master Volume", music: "Music Volume", sfx: "Sound Effects", language: "Language", back: "Back",
     setHint: "↑↓ select · ←→ adjust · Esc back",
     footer: "M mute · Esc main menu", mutedTip: "Muted (press M)",
-    chars: { pig: "Pig", narwhal: "Narwhal", rabbit: "Bunny", chick: "Chick", penguin: "Penguin", panda: "Panda", owl: "Owl", bear: "Bear" },
+    chars: { pig: "Pig", elephant: "Elephant", rabbit: "Bunny", chick: "Chick", penguin: "Penguin", panda: "Panda", cat: "Cat", bear: "Polar Bear" },
     colors: { pink: "Pink", sky: "Sky", lavender: "Lavender", lemon: "Lemon", aqua: "Aqua", lime: "Lime", peach: "Peach", cocoa: "Cocoa" },
     abil: {
       pig: ["Roll", "Roll around and paint a big round area (~21 cells)"],
-      narwhal: ["Dash", "Dash 7 cells forward, leaving a 3-wide stripe"],
+      elephant: ["Charge", "Dash 7 cells forward, leaving a 3-wide stripe"],
       rabbit: ["Hop", "Hop 5 cells and land a giant random Tetris piece"],
       chick: ["Egg", "Drop an egg that bursts into a big + after 1.2 s"],
       penguin: ["Skate", "Skate fast for 2 s with a 3-wide trail"],
       panda: ["Bamboo", "Plant a + of bamboo: the middle 5 cells are locked for good"],
-      owl: ["Slash", "Cut a 13-long, 2-wide diagonal band edged with half-cell triangles"],
+      cat: ["Scratch", "Cut a 13-long, 2-wide diagonal band edged with half-cell triangles"],
       bear: ["Paw", "Slam a 4×4 block and slow nearby rivals for 2 s"],
     },
   },
@@ -368,7 +377,7 @@ let COLS = 40, ROWS = 30, CELL = 20, TOTAL = 1200, BX = 16, BY = 84, BW = 800, B
 let half = new Uint8Array(TOTAL * 2), paintT = new Float32Array(TOTAL), locked = new Uint8Array(TOTAL), lockTile = new Uint8Array(TOTAL);
 let hard = new Uint8Array(TOTAL), hardBy = new Uint8Array(TOTAL), hardHits = new Uint8Array(TOTAL);
 let counts = new Array(10).fill(0);                 // in half-cells; index 0 = empty, 1..4 players, 9 ink
-let stageKey = "meadow", stageName = "meadow";
+let stageKey = "meadow", stageName = "meadow", stageSeq = 0;
 let lines = [], lineWait = [], eggs = [];
 const full = i => half[2 * i] === half[2 * i + 1] ? half[2 * i] : -1;
 const isMixed = i => half[2 * i] !== half[2 * i + 1];
@@ -389,7 +398,7 @@ function blob(cx, cy, r, fn) {
       if (x >= 0 && y >= 0 && x < COLS && y < ROWS && (x + .5 - cx) ** 2 + (y + .5 - cy) ** 2 <= r * r) fn(x, y);
 }
 function buildStage(key) {
-  stageKey = key;
+  stageKey = key; stageSeq++;
   if (key === "random") key = "wild";
   stageName = key;
   let voids = null;
@@ -538,7 +547,7 @@ function makePlayer(slot, ch, spawnCell) {
     name: slot < 2 && isHuman(slot) ? nameIn[slot].value.trim().slice(0, 8) : "",
     ai: ai ? { lv: aiLevel, plan: [], think: 0, stuckT: 0, lx: 0, ly: 0, dir: left ? 0 : Math.PI, phase: Math.random() * 6, pauseT: 0, wpT: 0 } : null,
     x, y, ox: x, oy: y, kx: 0, ky: 0, speedT: 0, frozenT: 0, slowT: 0, brushT: 0, slideT: 0, dashT: 0, dashV: [1, 0], hop: null,
-    cd: 3, squash: 0, face: left ? 1 : -1, mdx: left ? 1 : -1, mdy: 0, lastCell: -1,
+    cd: 3, squash: 0, moving: false, back: false, face: left ? 1 : -1, mdx: left ? 1 : -1, mdy: 0, lastCell: -1,
     keys: slot === 0 ? p1keys : [["ArrowUp"], ["ArrowDown"], ["ArrowLeft"], ["ArrowRight"]],
     skillKeys: slot === 0 ? (mode === "pve" ? ["KeyE", "Enter", "NumpadEnter", "ShiftRight", "Slash"] : ["KeyE"])
                           : ["Enter", "NumpadEnter", "ShiftRight", "Slash"],
@@ -906,7 +915,7 @@ function useSkill(p) {
       stamp(p, cx, cy, CIRCLE21, { ripple: true });
       particles.push({ ring: true, round: true, x: px, y: py, t: 0, life: .45, color: p.c.body, size: 5.2 * CELL });
       SFX.stamp(); break;
-    case "narwhal":
+    case "elephant":
       p.dashT = .28; p.dashV = [dx, dy]; p.kx = p.ky = 0; break;
     case "rabbit": {
       let tx = p.x, ty = p.y;                                  // try 5,4,..1 cells ahead; never land in a hole
@@ -931,7 +940,7 @@ function useSkill(p) {
       }
       SFX.lock(); SFX.stamp(); burst(px, py, PALETTE.lime.body, 20, 180); break;
     }
-    case "owl":
+    case "cat":
       for (let t = -6; t <= 6; t++) {                             // 2-wide diagonal band, edges are half-cell triangles
         paintCell(cx + t, cy + t, p.id, { hit: true, quiet: true, delay: (t + 6) * .02 });
         paintCell(cx + t + 1, cy + t, p.id, { hit: true, quiet: true, delay: (t + 6) * .02 });
@@ -1195,7 +1204,8 @@ function updatePlayers(dt) {
     }
     const len = Math.max(1, Math.hypot(ix, iy));
     if (Math.abs(ix) > .3) p.face = ix > 0 ? 1 : -1;
-    if (ix || iy) { p.mdx = ix; p.mdy = iy; }
+    p.moving = !!(ix || iy);
+    if (ix || iy) { p.mdx = ix; p.mdy = iy; p.back = iy / len < -.5; }
     const mx = (ix / len * sp + p.kx) * dt, my = (iy / len * sp + p.ky) * dt;
     const steps = Math.max(1, Math.ceil(Math.hypot(mx, my) / (CELL * .4)));
     for (let s = 0; s < steps; s++) {
@@ -1287,57 +1297,84 @@ function icon(key, x, y, s, alpha = 1) {
   ctx.globalAlpha = a;
   return true;
 }
-// round avatar: pastel disc + open-source character art fitted inside
+// round avatar: pastel disc with the character's full-body art popping out of the top
 function avatar(ch, c, x, y, r, opts = {}) {
-  const img = IMG["ch_" + ch];
+  const img = IMG["hero_" + ch];
   ctx.save();
   if (!opts.noShadow) {
     ctx.fillStyle = "rgba(60,70,80,.16)";
-    ctx.beginPath(); ctx.ellipse(x, y + r * .95, r * .9, r * .28, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y + r * .98, r * .9, r * .28, 0, 0, Math.PI * 2); ctx.fill();
   }
+  const g = ctx.createRadialGradient(x - r * .3, y - r * .45, r * .1, x, y, r);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(1, opts.bg || c.light);
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = opts.bg || c.light; ctx.fill();
-  ctx.lineWidth = Math.max(2, r * .14); ctx.strokeStyle = c.body; ctx.stroke();
+  ctx.fillStyle = g; ctx.fill();
+  const lw = Math.max(2, r * .14);
+  ctx.lineWidth = lw; ctx.strokeStyle = c.body; ctx.stroke();
   if (img) {
-    ctx.save();
-    ctx.beginPath(); ctx.arc(x, y, r - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.clip();
-    const s = (r * 2 * (opts.fit || 0.9)) / Math.max(img.width, img.height);
-    const iw = img.width * s, ih = img.height * s;
-    if (opts.flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-    ctx.drawImage(img, x - iw / 2, y - ih / 2, iw, ih);
-    ctx.restore();
+    ctx.beginPath(); ctx.arc(x, y, r - lw / 2, 0, Math.PI * 2); ctx.rect(x - r * 2, y - r * 3, r * 4, r * 3); ctx.clip();
+    const k = r * 2 * .84 / 190, iw = img.width * k, ih = img.height * k;      // 190 px ≈ body width of the art
+    if (!opts.flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }   // art faces left
+    ctx.drawImage(img, x - iw / 2, y + r * .9 - ih, iw, ih);
   } else {
     ctx.fillStyle = c.dark;
     ctx.beginPath(); ctx.arc(x - r * .32, y - r * .1, r * .12, 0, 7); ctx.arc(x + r * .32, y - r * .1, r * .12, 0, 7); ctx.fill();
   }
   ctx.restore();
 }
+// full-body 3D portrait standing on the ground at (x, gy); k = scale of the 210-px-tall art; faces left unless o.flip
+function drawHero(ch, x, gy, k, o = {}) {
+  const img = IMG["hero_" + ch], sq = o.squash || 0;
+  if (!o.noShadow) {
+    const a = 1 - Math.min(.5, (o.jump || 0) / 60);
+    ctx.fillStyle = "rgba(40,50,70,.2)"; ctx.beginPath(); ctx.ellipse(x, gy, 92 * k * a, 21 * k * a, 0, 0, 7); ctx.fill();
+  }
+  if (!img) return;
+  ctx.save(); ctx.translate(x, gy + 17 * k - (o.jump || 0)); ctx.scale((o.flip ? -1 : 1) * (1 - sq * .6), 1 + sq);
+  ctx.drawImage(img, -img.width * k / 2, -img.height * k, img.width * k, img.height * k);
+  ctx.restore();
+}
+// small round stage in the character's colour
+function pedestal(x, y, rx, c) {
+  const ry = rx * .27, d = rx * .17;
+  ctx.fillStyle = "rgba(50,60,80,.13)"; ctx.beginPath(); ctx.ellipse(x, y + d + 5, rx * 1.05, ry, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = c.body; ctx.fillRect(x - rx, y, rx * 2, d);
+  ctx.beginPath(); ctx.ellipse(x, y + d, rx, ry, 0, 0, 7); ctx.fill();
+  const g = ctx.createLinearGradient(0, y - ry, 0, y + ry); g.addColorStop(0, c.light); g.addColorStop(1, c.paint);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2; ctx.stroke();
+}
 const pAvatar = (p, x, y, r, o) => avatar(p.ch, p.c, x, y, r, o);
 const charColor = ch => PALETTE[CHAR_COLOR[ch]];
+// item token with thickness and a glossy top
 function itemTile(type, x, y, s) {
-  const d = ITEMS[type];
-  ctx.fillStyle = "rgba(60,70,80,.15)"; rr(x - s / 2 + 1, y - s / 2 + 3, s, s, s * .24); ctx.fill();
-  ctx.fillStyle = d.bg; rr(x - s / 2, y - s / 2, s, s, s * .24); ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2; rr(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4, s * .2); ctx.stroke();
-  if (!icon("icon_" + type, x, y, s * .78)) text(L()[type], x, y + 1, 12 * s / 34, d.fg, "center", 800, s - 6);
+  const d = ITEMS[type], r = s * .26, t = Math.max(3, s * .15);
+  ctx.fillStyle = d.side; rr(x - s / 2, y - s / 2 + t, s, s, r); ctx.fill();
+  const g = ctx.createLinearGradient(0, y - s / 2, 0, y + s / 2); g.addColorStop(0, d.hi); g.addColorStop(.6, d.bg);
+  ctx.fillStyle = g; rr(x - s / 2, y - s / 2, s, s, r); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = Math.max(1.5, s * .06); rr(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4, r * .8); ctx.stroke();
+  if (!icon("icon_" + type, x, y, s * .8)) text(L()[type], x, y + 1, 12 * s / 34, d.fg, "center", 800, s - 6);
 }
+// push-button with a visible side; it rises a little when focused
 function button(x, y, w, h, label, onClick, o = {}) {
-  const hov = addHit(x, y, w, h, onClick);
-  const on = hov || o.focus;
-  ctx.save();
-  ctx.translate(x + w / 2, y + h / 2);
-  const s = on ? 1.04 : 1; ctx.scale(s, s);
-  ctx.fillStyle = "rgba(60,70,80,.12)"; rr(-w / 2, -h / 2 + 4, w, h, o.r || h / 2); ctx.fill();
-  ctx.fillStyle = o.fill || "#fff"; rr(-w / 2, -h / 2, w, h, o.r || h / 2); ctx.fill();
+  const hov = addHit(x, y, w, h + 5, onClick);
+  const on = hov || o.focus, r = o.r || h / 2, d = 5, up = on ? 2 : 0;
+  ctx.fillStyle = "rgba(60,70,80,.13)"; rr(x + 1, y + d + 3, w - 2, h, r); ctx.fill();
+  ctx.fillStyle = on ? (o.accent || COL.accent) : (o.fill ? mix(o.fill, "#5a5560", .28) : "#c9cfd6"); rr(x, y + d, w, h, r); ctx.fill();
+  if (o.fill) ctx.fillStyle = o.fill;
+  else { const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#f1f3f5"); ctx.fillStyle = g; }
+  rr(x, y - up, w, h, r); ctx.fill();
   ctx.lineWidth = on ? 3 : 2; ctx.strokeStyle = on ? (o.accent || COL.accent) : (o.border || "#dde1e5"); ctx.stroke();
-  text(label, 0, 1, o.size || 22, o.color || COL.ink2, "center", 800, w - 16);
-  ctx.restore();
+  ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 2; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x + r * .8, y - up + 4.5); ctx.lineTo(x + w - r * .8, y - up + 4.5); ctx.stroke(); ctx.lineCap = "butt";
+  text(label, x + w / 2, y + h / 2 + 1 - up, o.size || 22, o.color || COL.ink2, "center", 800, w - 16);
   return hov;
 }
 // small selectable pill (player count / difficulty / stage / language)
 function pill(x, y, w, h, label, on, onClick, color = COL.accent) {
   const hov = addHit(x, y, w, h, onClick);
-  ctx.fillStyle = on ? color : hov ? "#ffffff" : "rgba(255,255,255,.8)";
+  ctx.fillStyle = on ? mix(color, "#4a4658", .3) : "rgba(120,130,145,.3)"; rr(x, y + 2.5, w, h, h / 2); ctx.fill();
+  ctx.fillStyle = on ? color : hov ? "#ffffff" : "#f9fafb";
   rr(x, y, w, h, h / 2); ctx.fill();
   ctx.strokeStyle = on ? color : "#d6dadf"; ctx.lineWidth = 1.5; ctx.stroke();
   text(label, x + w / 2, y + h / 2 + .5, 13, on ? "#fff" : COL.ink2, "center", 700, w - 10);
@@ -1377,8 +1414,11 @@ function drawMenu() {
   bigTitle(L().title, 138 + Math.sin(now * 2) * 3, 68);
   text(L().sub, W / 2, 196, 16, COL.soft, "center", 600, W - 120);
   const a = sel.slots[0].ch, b = sel.slots[1].ch;
-  avatar(a, charColor(a), W / 2 - 280, 380 + Math.sin(now * 2.4) * 6, 72);
-  avatar(b, charColor(b), W / 2 + 280, 380 + Math.sin(now * 2.4 + 1.5) * 6, 72, { flip: true });
+  [[a, -1], [b, 1]].forEach(([ch, dir], i) => {
+    const hx = W / 2 + dir * 282, t = now * 2.4 + i * 1.5;
+    pedestal(hx, 446, 84, charColor(ch));
+    drawHero(ch, hx, 440, .74, { flip: dir < 0, jump: Math.max(0, Math.sin(t)) * 10, squash: Math.max(0, -Math.sin(t)) * .03 });
+  });
   const acc = [charColor(a).body, charColor(b).body, COL.accent];
   [L().pvp, L().pve, L().settings].forEach((lb, i) => {
     const y = 262 + i * 84;
@@ -1412,7 +1452,8 @@ function drawSelect() {
   for (let s = 0; s < sel.count; s++) drawCard(s);
   // --- legend: items + special tiles
   const ly = 508;
-  ctx.fillStyle = "rgba(255,255,255,.88)"; rr(16, ly, 800, 132, 16); ctx.fill();
+  ctx.fillStyle = "rgba(60,70,80,.10)"; rr(18, ly + 5, 796, 132, 16); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.94)"; rr(16, ly, 800, 132, 16); ctx.fill();
   ITEM_TYPES.forEach((k, i) => {
     const x = 26 + i * 158, y = ly + 24;
     itemTile(k, x + 14, y, 28);
@@ -1422,9 +1463,9 @@ function drawSelect() {
   const specials = [["lock", L().lockT, L().lockD], ["hard", L().hardT, L().hardD], ["star", L().starT, L().starD], ["ink", L().inkT, L().inkD]];
   specials.forEach(([k, t, d], i) => {
     const x = 26 + i * 197, y = ly + 68, s = 24, sx = x + 2, sy = y - s / 2;
-    if (k === "hard") { ctx.fillStyle = COL.hard; ctx.fillRect(sx, sy, s, s); ctx.strokeStyle = COL.hardEdge; ctx.lineWidth = 1.5; ctx.strokeRect(sx + 2.5, sy + 2.5, s - 5, s - 5); drawCrack(sx, sy, s, COL.hardEdge); }
-    else if (k === "ink") { ctx.fillStyle = COL.ink; ctx.fillRect(sx, sy, s, s); inkDots(sx, sy, s); }
-    else { ctx.fillStyle = COL.board; ctx.fillRect(sx, sy, s, s); icon(k === "lock" ? "tile_lock" : "tile_star", sx + s / 2, y, s * .8); }
+    if (k === "hard") { block(sx, sy + 3, s, 6, COL.hard, COL.hardSide); ctx.strokeStyle = COL.hardEdge; ctx.lineWidth = 1.2; ctx.strokeRect(sx + 3.5, sy + .5, s - 7, s - 7); drawCrack(sx, sy - 3, s, "#8d959e"); }
+    else if (k === "ink") { block(sx, sy + 2, s, 4, COL.ink, COL.inkSide); inkDots(sx, sy - 2, s); }
+    else { block(sx, sy + 2, s, 4, COL.board, COL.slab); icon(k === "lock" ? "tile_lock" : "tile_star", sx + s / 2, y - 3, s * .8); }
     text(t, x + 34, y - 7, 12, COL.ink2, "left", 800, 155);
     text(d, x + 34, y + 8, 11, COL.soft, "left", 600, 158);
   });
@@ -1441,46 +1482,63 @@ function drawSelect() {
 function drawCard(s) {
   const o = sel.slots[s], { x, w, cx } = cardGeom(s), top = CARD_TOP, c = charColor(o.ch), human = isHuman(s);
   const narrow = w < 220;
-  ctx.fillStyle = "rgba(255,255,255,.9)"; rr(x, top, w, CARD_H, 20); ctx.fill();
+  ctx.fillStyle = "rgba(60,70,80,.10)"; rr(x + 2, top + 10, w - 4, CARD_H, 20); ctx.fill();
+  ctx.fillStyle = o.ready ? c.body : c.paint; rr(x, top + 5, w, CARD_H, 20); ctx.fill();          // the card's edge
+  const cg = ctx.createLinearGradient(0, top, 0, top + 150); cg.addColorStop(0, c.light); cg.addColorStop(1, "#ffffff");
+  ctx.fillStyle = cg; rr(x, top, w, CARD_H, 20); ctx.fill();
   ctx.strokeStyle = o.ready ? c.body : c.paint; ctx.lineWidth = o.ready ? 4 : 2.5; ctx.stroke();
-  text(human ? `P${s + 1}` : `${L().cpu} ${s + 1}`, cx, top + 18, 15, c.dark, "center", 800, w - 20);
-  const bob = o.ready ? -Math.abs(Math.sin(now * 6)) * 5 : Math.sin(now * 2 + s) * 3;
-  const ar = narrow ? 38 : 44;
-  addHit(cx - ar, top + 76 - ar, ar * 2, ar * 2, () => stepChar(s, 1));     // clicking the portrait also cycles
-  avatar(o.ch, c, cx, top + 76 + bob, ar, { flip: s % 2 === 1 });
+  // full-body 3D portrait on a little stage
+  const py = top + 108, hk = narrow ? .42 : .47;
+  addHit(cx - 56, top + 4, 112, 124, () => stepChar(s, 1));                  // clicking the portrait also cycles
+  const sp = ctx.createRadialGradient(cx, py - 50, 6, cx, py - 50, 92);
+  sp.addColorStop(0, "rgba(255,255,255,.95)"); sp.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = sp; ctx.fillRect(Math.max(x + 3, cx - 92), top + 3, Math.min(w - 6, 184), 150);
+  pedestal(cx, py, narrow ? 52 : 60, c);
+  const t = now * 2.2 + s * 1.3;
+  drawHero(o.ch, cx, py - 2, hk, { flip: s % 2 === 0, noShadow: false,
+    jump: o.ready ? Math.abs(Math.sin(now * 6)) * 9 : 0, squash: o.ready ? 0 : Math.sin(t) * .014 });
+  // player tag
+  const tag = human ? `P${s + 1}` : `${L().cpu} ${s + 1}`;
+  ctx.font = font(13, 800); const tw = Math.max(34, ctx.measureText(tag).width + 16);
+  ctx.fillStyle = c.dark; rr(x + 10, top + 12, tw, 22, 11); ctx.fill();
+  ctx.fillStyle = c.body; rr(x + 10, top + 10, tw, 22, 11); ctx.fill();
+  text(tag, x + 10 + tw / 2, top + 21.5, 13, "#fff", "center", 800);
   if (!o.ready) {
     [-1, 1].forEach(dir => {
-      const ax = cx + dir * (w / 2 - 24), ay = top + 76;
+      const ax = cx + dir * (w / 2 - 24), ay = top + 82;
       const hov = addHit(ax - 18, ay - 18, 36, 36, () => stepChar(s, dir));
-      ctx.fillStyle = hov ? c.light : "#fff"; ctx.beginPath(); ctx.arc(ax, ay, 17, 0, 7); ctx.fill();
+      ctx.fillStyle = c.body; ctx.beginPath(); ctx.arc(ax, ay + 3, 17, 0, 7); ctx.fill();
+      ctx.fillStyle = hov ? c.light : "#fff"; ctx.beginPath(); ctx.arc(ax, ay - (hov ? 1 : 0), 17, 0, 7); ctx.fill();
       ctx.strokeStyle = c.body; ctx.lineWidth = 2; ctx.stroke();
-      text(dir < 0 ? "‹" : "›", ax, ay - 2, 26, c.dark, "center", 800);
+      text(dir < 0 ? "‹" : "›", ax, ay - 2 - (hov ? 1 : 0), 26, c.dark, "center", 800);
     });
   }
-  text(L().chars[o.ch], cx, top + 136, 19, c.dark, "center", 800, w - 20);
+  text(L().chars[o.ch], cx, top + 150, 18, c.dark, "center", 800, w - 20);
   // the character's own colour
-  ctx.fillStyle = c.paint; rr(cx - 46, top + 150, 92, 20, 10); ctx.fill();
-  ctx.strokeStyle = c.body; ctx.lineWidth = 1.5; ctx.stroke();
-  text(L().colors[c.key], cx, top + 160.5, 11, c.dark, "center", 800, 84);
+  ctx.fillStyle = c.side; rr(cx - 46, top + 165, 92, 18, 9); ctx.fill();
+  ctx.fillStyle = c.paint; rr(cx - 46, top + 163, 92, 18, 9); ctx.fill();
+  text(L().colors[c.key], cx, top + 172.5, 11, c.dark, "center", 800, 84);
   // skill box
-  const bx = x + 10, by = top + 178, bw = w - 20, bh = 86;
+  const bx = x + 10, by = top + 189, bw = w - 20, bh = 80;
+  ctx.fillStyle = c.paint; rr(bx, by + 3, bw, bh, 12); ctx.fill();
   ctx.fillStyle = c.light; rr(bx, by, bw, bh, 12); ctx.fill();
-  icon("ab_" + o.ch, bx + 18, by + 18, 28);
-  text(`${L().skill}：${L().abil[o.ch][0]}`, bx + 36, by + 18, 14, c.dark, "left", 800, bw - 44);
-  wrapText(L().abil[o.ch][1], bw - 16, 11.5, 600, 3).forEach((ln, i) => text(ln, bx + 8, by + 42 + i * 15, 11.5, COL.ink2, "left", 600));
+  icon("ab_" + o.ch, bx + 18, by + 17, 28);
+  text(`${L().skill}：${L().abil[o.ch][0]}`, bx + 36, by + 17, 14, c.dark, "left", 800, bw - 44);
+  wrapText(L().abil[o.ch][1], bw - 16, 11.5, 600, 3).forEach((ln, i) => text(ln, bx + 8, by + 39 + i * 14.5, 11.5, COL.ink2, "left", 600));
   if (human) {
     // name box: a real <input> is laid over this spot by placeInputs()
-    ctx.fillStyle = "#fff"; rr(cx - Math.min(110, w / 2 - 12), top + 274, Math.min(220, w - 24), 30, 15); ctx.fill();
+    ctx.fillStyle = "#fff"; rr(cx - Math.min(110, w / 2 - 12), top + 277, Math.min(220, w - 24), 30, 15); ctx.fill();
     const label = o.ready ? "✓ " + L().ready : `${L().confirm} (${s === 0 ? "W" : "↑"})`;
     const bw2 = Math.min(200, w - 24);
-    button(cx - bw2 / 2, top + 314, bw2, 38, label, () => toggleReady(s),
-      { fill: o.ready ? c.body : "#fff", color: o.ready ? "#fff" : c.dark, accent: c.body, size: 16 });
-    text(o.ready ? L().cancel : s === 0 ? L().hintP1 : L().hintP2, cx, top + 361, 11, COL.soft, "center", 600, w - 16);
+    button(cx - bw2 / 2, top + 314, bw2, 34, label, () => toggleReady(s),
+      { fill: o.ready ? c.body : "", color: o.ready ? "#fff" : c.dark, accent: o.ready ? c.dark : c.body, size: 16 });
+    text(o.ready ? L().cancel : s === 0 ? L().hintP1 : L().hintP2, cx, top + 362, 11, COL.soft, "center", 600, w - 16);
   } else {
-    text(defaultName(s), cx, top + 289, 14, c.dark, "center", 800, w - 24);
+    text(defaultName(s), cx, top + 292, 14, c.dark, "center", 800, w - 24);
+    ctx.fillStyle = c.side; rr(cx - 34, top + 319, 68, 30, 15); ctx.fill();
     ctx.fillStyle = c.paint; rr(cx - 34, top + 316, 68, 30, 15); ctx.fill();
     text("AI", cx, top + 331.5, 14, c.dark, "center", 900);
-    text(L().hintCPU, cx, top + 361, 11, COL.soft, "center", 600, w - 16);
+    text(L().hintCPU, cx, top + 362, 11, COL.soft, "center", 600, w - 16);
   }
 }
 function placeInputs() {
@@ -1490,7 +1548,7 @@ function placeInputs() {
     if (!show) { if (document.activeElement === el) el.blur(); return; }
     const { w, cx } = cardGeom(s), iw = Math.min(220, w - 24);
     el.style.left = (cx - iw / 2) * scale + "px";
-    el.style.top = (CARD_TOP + 274) * scale + "px";
+    el.style.top = (CARD_TOP + 277) * scale + "px";
     el.style.width = iw * scale + "px";
     el.style.height = 30 * scale + "px";
     el.style.fontSize = Math.max(10, 14 * scale) + "px";
@@ -1506,7 +1564,9 @@ function drawSettings() {
   overlayBG(1);
   bigTitle(L().settings, 80, 46);
   const px = W / 2 - 320, top = 140;
-  ctx.fillStyle = "rgba(255,255,255,.88)"; rr(px, top, 640, 440, 24); ctx.fill();
+  ctx.fillStyle = "rgba(60,70,80,.10)"; rr(px + 2, top + 11, 636, 440, 24); ctx.fill();
+  ctx.fillStyle = "#d9dde2"; rr(px, top + 6, 640, 440, 24); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.96)"; rr(px, top, 640, 440, 24); ctx.fill();
   ctx.strokeStyle = "#e0e3e7"; ctx.lineWidth = 2; ctx.stroke();
   for (let i = 0; i < 5; i++) {
     const y = top + 56 + i * 84;
@@ -1547,129 +1607,285 @@ function drawSettings() {
 }
 
 // ---------------------------------------------------------------- board drawing
-function drawCrack(x, y, s, color) {
-  ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath();
-  ctx.moveTo(x + s * .2, y + s * .25); ctx.lineTo(x + s * .45, y + s * .5); ctx.lineTo(x + s * .35, y + s * .75);
-  ctx.moveTo(x + s * .45, y + s * .5); ctx.lineTo(x + s * .8, y + s * .6);
-  ctx.stroke();
+// 2.5D look with a fixed camera: we look at the board from the south, slightly above, so everything that is
+// raised (the floor slab, paint, stone blocks) shows a front face below its top face, and things in the air cast shadows.
+const liftPaint = () => Math.max(2, Math.round(CELL * .17));
+const liftHard = () => Math.max(5, Math.round(CELL * .36));
+const slabDepth = () => clamp(Math.round(CELL * .5), 8, 11);
+function drawCrack(x, y, s, color) {                          // engraved: dark groove with a light lip
+  const path = (dx, dy) => {
+    ctx.beginPath();
+    ctx.moveTo(x + s * .2 + dx, y + s * .25 + dy); ctx.lineTo(x + s * .45 + dx, y + s * .5 + dy); ctx.lineTo(x + s * .35 + dx, y + s * .75 + dy);
+    ctx.moveTo(x + s * .45 + dx, y + s * .5 + dy); ctx.lineTo(x + s * .8 + dx, y + s * .6 + dy);
+    ctx.stroke();
+  };
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = Math.max(1.2, s * .07); path(.9, 1.1);
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.4, s * .08); path(0, 0);
+  ctx.lineCap = "butt"; ctx.lineJoin = "miter";
 }
-function inkDots(x, y, s) {
+function inkDots(x, y, s) {                                   // wet, glossy drops
+  const dots = [[.3, .35, .1], [.68, .62, .08], [.4, .75, .055]];
+  ctx.fillStyle = "rgba(70,78,92,.28)";
+  ctx.beginPath(); for (const [dx, dy, r] of dots) { ctx.moveTo(x + s * dx, y + s * dy + 1); ctx.arc(x + s * dx, y + s * dy + 1, s * r, 0, 7); } ctx.fill();
   ctx.fillStyle = COL.inkDot;
-  ctx.beginPath(); ctx.arc(x + s * .3, y + s * .35, s * .09, 0, 7); ctx.arc(x + s * .68, y + s * .62, s * .07, 0, 7); ctx.arc(x + s * .4, y + s * .75, s * .05, 0, 7); ctx.fill();
+  ctx.beginPath(); for (const [dx, dy, r] of dots) { ctx.moveTo(x + s * dx, y + s * dy); ctx.arc(x + s * dx, y + s * dy, s * r, 0, 7); } ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(x + s * .27, y + s * .32, s * .035, 0, 7); ctx.arc(x + s * .66, y + s * .6, s * .028, 0, 7); ctx.fill();
 }
-function drawBoard() {
-  const pal = [null, ...players.map(p => p.c.paint)]; pal[INK] = COL.ink;
-  for (let i = 0; i < TOTAL; i++) {
-    const a = half[2 * i], b = half[2 * i + 1];
-    if (a === VOID) continue;
-    const x = BX + (i % COLS) * CELL, y = BY + ((i / COLS) | 0) * CELL;
-    ctx.fillStyle = hard[i] ? COL.hard : COL.board; ctx.fillRect(x, y, CELL, CELL);
-    const age = now - paintT[i];
-    if (age < 0) continue;                                   // enclosure / stamp ripple: not reached yet
-    if (a === b) {
-      if (!a) continue;
-      const s = age < .18 ? .35 + .65 * (1 - Math.pow(1 - age / .18, 3)) : 1;
-      const sz = CELL * s, off = (CELL - sz) / 2;
-      ctx.fillStyle = pal[a]; ctx.fillRect(x + off, y + off, sz, sz);
-    } else {                                                 // half-cell triangles (split along "\")
-      if (a) { ctx.fillStyle = pal[a]; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + CELL, y); ctx.lineTo(x + CELL, y + CELL); ctx.fill(); }
-      if (b) { ctx.fillStyle = pal[b]; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + CELL); ctx.lineTo(x + CELL, y + CELL); ctx.fill(); }
-    }
+// the water the board floats on
+function drawSea() {
+  const x = 6, y = AREA.y - 8, w = W - 12, h = H - y - 2;
+  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, COL.sea); g.addColorStop(1, COL.sea2);
+  ctx.fillStyle = g; rr(x, y, w, h, 18); ctx.fill();
+  ctx.save(); rr(x, y, w, h, 18); ctx.clip();
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.lineCap = "round";
+  for (let i = 0; i < 30; i++) {                              // slow glints
+    const px = x + ((i * 137.5 + now * (5 + i % 5)) % (w + 60)) - 30, py = y + 8 + ((i * 71.3) % (h - 12));
+    const len = 9 + (i * 7) % 14;
+    ctx.globalAlpha = .18 + .3 * (.5 + .5 * Math.sin(now * 1.3 + i * 2.1));
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + len / 2, py - 3, px + len, py); ctx.stroke();
   }
-  ctx.strokeStyle = COL.line; ctx.lineWidth = 1; ctx.beginPath();
-  for (let i = 0; i < TOTAL; i++) if (half[2 * i] !== VOID) ctx.rect(BX + (i % COLS) * CELL + .5, BY + ((i / COLS) | 0) * CELL + .5, CELL, CELL);
-  ctx.stroke();
-  // special tiles
+  ctx.restore();
+}
+// a raised block: front face (bottom `lf` px of the footprint) + top face shifted up by `lf`
+function block(x, y, sz, lf, top, side) {
+  ctx.fillStyle = side; ctx.fillRect(x, y + sz - lf - 1, sz, lf + 1);
+  ctx.fillStyle = top; ctx.fillRect(x, y - lf, sz, sz);
+}
+// The slab and the floor tiles never change during a match, so they are drawn once into an off-screen layer.
+let floorCv = null, floorKey = "";
+function floorLayer() {
+  const key = `${stageSeq}|${cv.width}|${cv.height}`;
+  if (floorCv && floorKey === key) return floorCv;
+  floorKey = key;
+  floorCv = floorCv || document.createElement("canvas");
+  floorCv.width = cv.width; floorCv.height = cv.height;
+  const g = floorCv.getContext("2d"), k = cv.width / W, C = CELL, D = slabDepth(), lw = Math.max(1, Math.round(C / 20));
+  g.setTransform(k, 0, 0, k, 0, 0);
+  // the slab under the floor: front faces, and its shadow on the water
   for (let i = 0; i < TOTAL; i++) {
     if (half[2 * i] === VOID) continue;
-    const x = BX + (i % COLS) * CELL, y = BY + ((i / COLS) | 0) * CELL, f = full(i);
-    if (f === INK) inkDots(x, y, CELL);
-    else if (isMixed(i)) { ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + CELL, y + CELL); ctx.stroke(); }
-    if (hard[i]) {
-      const owned = f >= 1 && f <= 4;
-      ctx.strokeStyle = owned ? players[f - 1].c.dark : COL.hardEdge; ctx.lineWidth = 1.5;
-      ctx.strokeRect(x + 2.5, y + 2.5, CELL - 5, CELL - 5);
-      if (hardHits[i] && hardBy[i] >= 1 && hardBy[i] <= 4) drawCrack(x, y, CELL, players[hardBy[i] - 1].c.dark);
+    const cx = i % COLS, cy = (i / COLS) | 0, x = BX + cx * C, y = BY + cy * C;
+    if (isVoid(cx, cy + 1)) {
+      g.fillStyle = "rgba(60,90,115,.17)"; g.fillRect(x, y + C + D, C, 6);
+      g.fillStyle = COL.slab; g.fillRect(x, y + C, C, D);
+      g.fillStyle = COL.slab2; g.fillRect(x, y + C + D - 3, C, 3);
+      g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x, y + C, C, 1);
     }
-    if (locked[i] && !lockTile[i] && players[locked[i] - 1]) {
-      ctx.strokeStyle = players[locked[i] - 1].c.dark; ctx.lineWidth = 1.6;
-      ctx.strokeRect(x + 3, y + 3, CELL - 6, CELL - 6);
+    if (isVoid(cx + 1, cy)) { g.fillStyle = "rgba(60,90,115,.10)"; g.fillRect(x + C, y + 4, 4, C); }
+  }
+  // floor tiles: grout + slightly bevelled tile
+  for (let i = 0; i < TOTAL; i++) {
+    if (half[2 * i] === VOID) continue;
+    const cx = i % COLS, cy = (i / COLS) | 0, x = BX + cx * C, y = BY + cy * C;
+    g.fillStyle = COL.grout; g.fillRect(x, y, C, C);
+    g.fillStyle = (cx + cy) & 1 ? COL.board : COL.board2; g.fillRect(x, y, C - lw, C - lw);
+    g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(x, y, C - lw, lw); g.fillRect(x, y, lw, C - lw);
+    g.fillStyle = "rgba(110,122,138,.09)"; g.fillRect(x, y + C - lw * 2, C - lw, lw);
+  }
+  return floorCv;
+}
+// Top faces of painted cells (colour × lit-edge variant) are pre-rendered into one small atlas: one drawImage per cell.
+let tileCv = null, tileKey = "", tileStep = 0;
+function tileAtlas(top) {
+  const key = `${cv.width}|${CELL}|${top.join()}`;
+  if (tileCv && tileKey === key) return tileCv;
+  tileKey = key; tileCv = tileCv || document.createElement("canvas");
+  const C = CELL, tp = Math.ceil(C * cv.width / W), lw = Math.max(1, Math.round(C / 20));
+  tileStep = tp + 2;
+  tileCv.width = tileStep * 4; tileCv.height = tileStep * 10;
+  const g = tileCv.getContext("2d");
+  for (let o = 1; o < 10; o++) {
+    if (!top[o]) continue;
+    for (let v = 0; v < 4; v++) {                              // bit 0: lit top edge, bit 1: lit left edge
+      g.setTransform(tp / C, 0, 0, tp / C, v * tileStep, o * tileStep);
+      g.fillStyle = top[o]; g.fillRect(0, 0, C, C);
+      g.fillStyle = "rgba(255,255,255,.55)"; if (v & 1) g.fillRect(0, 0, C, lw * 2); if (v & 2) g.fillRect(0, 0, lw * 2, C);
+      g.fillStyle = "rgba(255,255,255,.26)"; if (!(v & 1)) g.fillRect(0, 0, C, lw); if (!(v & 2)) g.fillRect(0, 0, lw, C);
+      g.fillRect(C * .2, C * .2, C * .32, Math.max(2, C * .1)); // soft gloss
     }
-    if (lockTile[i]) icon("tile_lock", x + CELL / 2, y + CELL / 2, CELL * (locked[i] ? .62 : .74), locked[i] ? .95 : .55);
+  }
+  return tileCv;
+}
+function drawBoard() {
+  drawSea();
+  ctx.drawImage(floorLayer(), 0, 0, W, H);
+  const L1 = liftPaint(), LH = liftHard(), C = CELL, lw = Math.max(1, Math.round(C / 20));
+  const top = [null, ...players.map(p => p.c.paint)], side = [null, ...players.map(p => p.c.side)];
+  top[INK] = COL.ink; side[INK] = COL.inkSide;
+  // what is visible on top of cell (cx,cy): 0 floor, -1 mixed halves, owner id, -2 hole / outside
+  const shown = (cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return -2;
+    const i = cy * COLS + cx, a = half[2 * i];
+    if (a === VOID) return -2;
+    if (now - paintT[i] < .18) return 0;                    // not there yet / still popping up
+    return a === half[2 * i + 1] ? a : -1;
+  };
+  const atlas = tileAtlas(top);
+  // raised cells, back row first so that their tops overlap whatever is behind them
+  for (let i = 0; i < TOTAL; i++) {
+    const a = half[2 * i], b = half[2 * i + 1];
+    if (a === VOID || (!a && !b && !hard[i] && !lockTile[i])) continue;
+    const cx = i % COLS, cy = (i / COLS) | 0, x = BX + cx * C, y = BY + cy * C;
+    const age = now - paintT[i], vis = age >= 0, f = vis ? (a === b ? a : -1) : 0;
+    let lf = 0;
+    if (hard[i]) {                                           // stone block; paint ends up on its top
+      lf = LH;
+      const own = f >= 1 && f <= 4;
+      block(x, y, C, lf, f > 0 ? top[f] : COL.hard, f > 0 ? side[f] : COL.hardSide);
+      if (f === -1) {
+        if (a) { ctx.fillStyle = top[a]; ctx.beginPath(); ctx.moveTo(x, y - lf); ctx.lineTo(x + C, y - lf); ctx.lineTo(x + C, y + C - lf); ctx.fill(); }
+        if (b) { ctx.fillStyle = top[b]; ctx.beginPath(); ctx.moveTo(x, y - lf); ctx.lineTo(x, y + C - lf); ctx.lineTo(x + C, y + C - lf); ctx.fill(); }
+      }
+      const yl = y - lf;
+      ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillRect(x, yl, C, lw * 2); ctx.fillRect(x, yl, lw * 2, C);
+      ctx.fillStyle = "rgba(70,80,95,.13)"; ctx.fillRect(x, yl + C - lw * 2, C, lw * 2); ctx.fillRect(x + C - lw * 2, yl, lw * 2, C);
+      ctx.strokeStyle = own ? players[f - 1].c.dark : COL.hardEdge; ctx.lineWidth = 1.2;
+      ctx.strokeRect(x + 3.5, yl + 3.5, C - 7, C - 7);
+      if (hardHits[i] && hardBy[i] >= 1 && hardBy[i] <= 4) drawCrack(x, yl, C, players[hardBy[i] - 1].c.dark);
+    } else if (f > 0) {                                      // a full cell of paint: a plump raised tile
+      if (age >= .18) {
+        lf = L1;
+        const yl = y - lf, v = (shown(cx, cy - 1) !== f ? 1 : 0) | (shown(cx - 1, cy) !== f ? 2 : 0);
+        if (shown(cx, cy + 1) <= 0) { ctx.fillStyle = side[f]; ctx.fillRect(x, y + C - lf - 1, C, lf + 1); }   // front face, unless hidden by the cell in front
+        ctx.drawImage(atlas, v * tileStep, f * tileStep, tileStep - 2, tileStep - 2, x, yl, C, C);
+      } else {                                               // just painted: pops up
+        const s = .35 + .65 * (1 - Math.pow(1 - age / .18, 3)), sz = C * s, off = (C - sz) / 2;
+        lf = L1 * s;
+        block(x + off, y + off, sz, lf, top[f], side[f]);
+      }
+    } else if (f === -1) {                                   // half-cell triangles (split along "\")
+      lf = L1;
+      const tri = (o, up) => {
+        ctx.beginPath(); ctx.moveTo(x, y - up);
+        if (o) { ctx.lineTo(x, y + C - up); ctx.lineTo(x + C, y + C - up); } else { ctx.lineTo(x + C, y - up); ctx.lineTo(x + C, y + C - up); }
+        ctx.fill();
+      };
+      if (a) { ctx.fillStyle = side[a]; tri(0, 0); ctx.fillStyle = top[a]; tri(0, lf); }
+      if (b) { ctx.fillStyle = side[b]; tri(1, 0); ctx.fillStyle = top[b]; tri(1, lf); }
+      ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y - lf); ctx.lineTo(x + C, y + C - lf); ctx.stroke();
+    }
+    const yl = y - lf;
+    if (f === INK && lf) inkDots(x, yl, C);
+    if (locked[i] && !lockTile[i] && players[locked[i] - 1] && vis) {            // locked for good: riveted frame
+      const dk = players[locked[i] - 1].c.dark;
+      ctx.strokeStyle = dk; ctx.lineWidth = 1.6; ctx.strokeRect(x + 3, yl + 3, C - 6, C - 6);
+      ctx.fillStyle = dk; const q = Math.max(1.5, C * .09);
+      for (const [dx, dy] of [[3, 3], [C - 3, 3], [3, C - 3], [C - 3, C - 3]]) ctx.fillRect(x + dx - q / 2, yl + dy - q / 2, q, q);
+    }
+    if (lockTile[i]) {
+      ctx.fillStyle = "rgba(50,60,80,.16)"; ctx.beginPath(); ctx.ellipse(x + C / 2, yl + C * .8, C * .3, C * .1, 0, 0, 7); ctx.fill();
+      icon("tile_lock", x + C / 2, yl + C / 2 - (locked[i] ? 0 : 1 + Math.sin(now * 3 + i) * 1.2), C * (locked[i] ? .64 : .78), locked[i] ? .95 : .7);
+    }
   }
   // bonus lines
   for (const ln of lines) {
-    const pts = ln.cells.map(i => [BX + (i % COLS + .5) * CELL, BY + (((i / COLS) | 0) + .5) * CELL]);
+    const pts = ln.cells.map(i => [BX + (i % COLS + .5) * C, BY + (((i / COLS) | 0) + .5) * C]);
     ctx.save();
-    ctx.strokeStyle = "rgba(226,182,76,.35)"; ctx.lineWidth = CELL * .55; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(226,182,76,.35)"; ctx.lineWidth = C * .55; ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
-    ctx.strokeStyle = COL.gold; ctx.lineWidth = Math.max(2, CELL * .14); ctx.setLineDash([CELL * .3, CELL * .22]); ctx.lineDashOffset = -now * 20;
+    ctx.strokeStyle = COL.gold; ctx.lineWidth = Math.max(2, C * .14); ctx.setLineDash([C * .3, C * .22]); ctx.lineDashOffset = -now * 20;
     ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
     ctx.restore();
-    const pulse = 1 + Math.sin(now * 5) * .08;
-    for (const [x, y] of [pts[0], pts[pts.length - 1]]) icon("tile_star", x, y, CELL * .95 * pulse);
+    [pts[0], pts[pts.length - 1]].forEach(([x, y], k) => {                       // floating stars with ground shadows
+      const up = C * .35 + Math.sin(now * 3 + k * 2) * C * .12;
+      ctx.fillStyle = "rgba(50,60,80,.2)"; ctx.beginPath(); ctx.ellipse(x, y + C * .4, C * .34 - up * .2, C * .12, 0, 0, 7); ctx.fill();
+      icon("tile_star", x, y - up, C * 1.05);
+    });
   }
   // chick eggs
   for (const e of eggs) {
-    const x = BX + (e.cx + .5) * CELL, y = BY + (e.cy + .5) * CELL, wob = Math.sin(now * (14 + (1.2 - e.t) * 20)) * .25;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(wob);
-    if (!icon("ab_chick", 0, 0, CELL * 1.3)) { ctx.fillStyle = "#fff6e6"; ctx.beginPath(); ctx.ellipse(0, 0, CELL * .4, CELL * .5, 0, 0, 7); ctx.fill(); }
+    const x = BX + (e.cx + .5) * C, y = BY + (e.cy + .5) * C, wob = Math.sin(now * (14 + (1.2 - e.t) * 20)) * .25;
+    ctx.fillStyle = "rgba(50,60,80,.22)"; ctx.beginPath(); ctx.ellipse(x, y + C * .5, C * .42, C * .15, 0, 0, 7); ctx.fill();
+    ctx.save(); ctx.translate(x, y + C * .45); ctx.rotate(wob);
+    if (!icon("ab_chick", 0, -C * .6, C * 1.35)) { ctx.fillStyle = "#fff6e6"; ctx.beginPath(); ctx.ellipse(0, -C * .5, C * .4, C * .5, 0, 0, 7); ctx.fill(); }
     ctx.restore();
   }
 }
 
-function drawItems() {
-  for (const it of items) {
-    const age = now - it.born;
-    const pop = age < .3 ? 1 - Math.pow(1 - age / .3, 3) : 1;
-    const bob = Math.sin(now * 4 + it.cx) * 2;
-    const base = clamp(CELL * 1.7, 28, 40);
-    const s = base * (age < .3 ? .4 + .6 * pop + Math.sin(pop * Math.PI) * .2 : 1);
-    itemTile(it.type, it.x, it.y + bob, s);
-  }
+// items float above the board and cast a shadow
+function drawItem(it) {
+  const age = now - it.born;
+  const pop = age < .3 ? 1 - Math.pow(1 - age / .3, 3) : 1;
+  const base = clamp(CELL * 1.6, 27, 38);
+  const s = base * (age < .3 ? .4 + .6 * pop + Math.sin(pop * Math.PI) * .2 : 1);
+  const wave = Math.sin(now * 3.2 + it.cx), up = base * .3 + wave * 3;
+  const gy = it.y + base * .5;
+  ctx.fillStyle = "rgba(45,55,75,.22)";
+  ctx.beginPath(); ctx.ellipse(it.x, gy, s * (.44 - wave * .04), s * (.15 - wave * .015), 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(it.x, it.y - up); ctx.rotate(Math.sin(now * 2.1 + it.cy) * .07);
+  itemTile(it.type, 0, 0, s);
+  ctx.restore();
 }
 
-function drawPlayers() {
+function drawPlayer(p) {
+  const gy = p.y + PR * .2;                                 // the spot on the ground under the body
+  let lift = 0, hk = 0;
+  if (p.hop) { hk = Math.min(1, p.hop.t / p.hop.dur); lift = Math.sin(hk * Math.PI) * CELL * 1.8; }
+  const frozen = p.frozenT > 0;
+  const walk = p.hop || frozen ? 0 : p.moving ? Math.abs(Math.sin(now * 13 + p.id * 2)) * PR * .2 : (Math.sin(now * 2.6 + p.id) + 1) * PR * .02;
+  const air = 1 - Math.sin(hk * Math.PI) * .4;
+  // contact shadow
+  ctx.fillStyle = "rgba(40,50,70,.26)";
+  ctx.beginPath(); ctx.ellipse(p.x, gy, PR * 1.2 * air, PR * .58 * air, 0, 0, 7); ctx.fill();
+  // team ring on the ground; it fills up clockwise while the skill recharges
+  const rx = PR * 1.45, ry = PR * .72, cdk = clamp(1 - p.cd / ABIL_CD[p.ch], 0, 1), ready = p.cd <= 0;
+  ctx.lineWidth = Math.max(4, PR * .3); ctx.strokeStyle = "rgba(255,255,255,.9)";
+  ctx.beginPath(); ctx.ellipse(p.x, gy, rx, ry, 0, 0, 7); ctx.stroke();
+  ctx.lineWidth = Math.max(2.4, PR * .18); ctx.strokeStyle = ready ? p.c.dark : p.c.paint;
+  ctx.beginPath(); ctx.ellipse(p.x, gy, rx, ry, 0, 0, 7); ctx.stroke();
+  if (!ready && cdk > 0) {
+    ctx.strokeStyle = p.c.dark;
+    ctx.beginPath(); ctx.ellipse(p.x, gy, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cdk); ctx.stroke();
+  }
+  if (p.speedT > 0 || p.slideT > 0) {
+    ctx.strokeStyle = p.slideT > 0 ? "#74c0c1" : "#e9c46a"; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.lineDashOffset = -now * 40;
+    ctx.beginPath(); ctx.ellipse(p.x, gy, rx + 6, ry + 4, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // the character itself: a small 3D figure standing on the board
+  const F = PR * 3.9, sq = p.squash, img = IMG[`sp_${p.ch}_${p.back ? "b" : "f"}`];
+  ctx.save();
+  ctx.translate(p.x, gy - lift - walk);
+  ctx.scale(1 + sq * .2, 1 - sq * .2);
+  if (img) {
+    if (p.back ? p.face < 0 : p.face > 0) ctx.scale(-1, 1);  // art faces left (front view) / right (back view)
+    ctx.drawImage(img, -F / 2, -F * .708, F, F);
+  } else {
+    ctx.fillStyle = p.c.body; ctx.beginPath(); ctx.arc(0, -PR * .8, PR, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  const headY = gy - lift - F * .5;
+  if (p.brushT > 0) icon("icon_brush", p.x + PR * 1.05, headY + 4, 15);
+  if (p.slowT > 0) icon("icon_slow", p.x - PR * 1.05, headY + 4, 15);
+  if (frozen) {                                             // ice block
+    const w = PR * 3.1, h = PR * 3.5, x = p.x - w / 2, y = gy + PR * .7 - h;
+    ctx.fillStyle = "rgba(150,205,205,.5)"; rr(x, y + 4, w, h, 8); ctx.fill();
+    const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(236,250,250,.75)"); g.addColorStop(1, "rgba(176,224,222,.55)");
+    ctx.fillStyle = g; rr(x, y, w, h, 8); ctx.fill();
+    ctx.strokeStyle = "rgba(120,190,186,.95)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x + 7, y + h * .34); ctx.lineTo(x + 7, y + 9); ctx.lineTo(x + w * .4, y + 9); ctx.stroke(); ctx.lineCap = "butt";
+    text(p.frozenT.toFixed(1), p.x, y - 9, 11, "#3d8a84", "center", 800, 0, 3);
+  }
+  text(p.name || (p.ai ? `${L().cpu}${p.slot + 1}` : "P" + p.id), p.x, gy + ry + 11, 11, p.c.dark, "center", 800, 90, 3);
+}
+// items and players are drawn back to front
+function drawEntities() {
   for (const p of players) {
     for (const t of p.trail) {
       const a = 1 - (now - t.t) / .25;
       if (a <= 0) continue;
-      ctx.fillStyle = p.c.paint; ctx.globalAlpha = a * .5;
-      ctx.beginPath(); ctx.arc(t.x, t.y, PR * a, 0, 7); ctx.fill();
+      ctx.fillStyle = p.c.hi; ctx.globalAlpha = a * .55;
+      ctx.beginPath(); ctx.ellipse(t.x, t.y + PR * .2, PR * a, PR * .55 * a, 0, 0, 7); ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
-  for (const p of players) {
-    const sq = p.squash;
-    let lift = 0;
-    if (p.hop) {
-      const k = Math.min(1, p.hop.t / p.hop.dur); lift = Math.sin(k * Math.PI) * CELL * 1.6;
-      ctx.fillStyle = "rgba(60,70,80,.18)"; ctx.beginPath(); ctx.ellipse(p.x, p.y + PR * .6, PR * (1 - k * .3), PR * .35, 0, 0, 7); ctx.fill();
-    }
-    ctx.save();
-    ctx.translate(p.x, p.y - lift);
-    ctx.scale(1 + sq * .18, 1 - sq * .18);
-    pAvatar(p, 0, 0, PR, { flip: p.face < 0, fit: 1, noShadow: !!p.hop });
-    ctx.restore();
-    // skill cooldown ring
-    const cdk = clamp(1 - p.cd / ABIL_CD[p.ch], 0, 1);
-    if (cdk > 0) {
-      ctx.strokeStyle = p.cd <= 0 ? p.c.dark : "rgba(120,130,140,.35)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.x, p.y - lift, PR + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cdk); ctx.stroke();
-    }
-    if (p.speedT > 0 || p.slideT > 0) {
-      ctx.strokeStyle = p.slideT > 0 ? "#74c0c1" : "#e9c46a"; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.lineDashOffset = -now * 40;
-      ctx.beginPath(); ctx.arc(p.x, p.y, PR + 6, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-    }
-    if (p.brushT > 0) icon("icon_brush", p.x + PR, p.y - PR, 14);
-    if (p.slowT > 0) icon("icon_slow", p.x - PR, p.y - PR, 14);
-    if (p.frozenT > 0) {
-      ctx.fillStyle = "rgba(200,236,234,.55)"; ctx.strokeStyle = "rgba(120,190,186,.9)"; ctx.lineWidth = 2;
-      rr(p.x - PR - 5, p.y - PR - 5, PR * 2 + 10, PR * 2 + 10, 7); ctx.fill(); ctx.stroke();
-      text(p.frozenT.toFixed(1), p.x, p.y - PR - 14, 11, "#3d8a84");
-    }
-    text(p.name || (p.ai ? `${L().cpu}${p.slot + 1}` : "P" + p.id), p.x, p.y + PR + 11, 11, p.c.dark, "center", 800, 90, 3);
-  }
+  const list = [];
+  for (const it of items) list.push([it.y + CELL * .4, it, null]);
+  for (const p of players) list.push([p.y + (p.hop ? 2000 : 0), null, p]);
+  list.sort((a, b) => a[0] - b[0]);
+  for (const [, it, p] of list) it ? drawItem(it) : drawPlayer(p);
 }
 
 function drawParticles() {
@@ -1803,8 +2019,13 @@ function drawOver() {
   const cy = H / 2 - 70;
   const bounce = 1 + Math.sin(Math.min(1, overT / .6) * Math.PI) * .25;
   ctx.save(); ctx.globalAlpha = e;
-  if (wp) pAvatar(wp, W / 2, cy - 100, 62 * bounce);
-  else { pAvatar(r[0], W / 2 - 64, cy - 100, 54); pAvatar(r[1], W / 2 + 64, cy - 100, 54, { flip: true }); }
+  if (wp) {
+    pedestal(W / 2, cy - 56, 78, wp.c);
+    drawHero(wp.ch, W / 2, cy - 60, .66 * bounce, { flip: true, jump: Math.abs(Math.sin(now * 5)) * 12 });
+  } else {
+    pedestal(W / 2 - 84, cy - 56, 60, r[0].c); drawHero(r[0].ch, W / 2 - 84, cy - 60, .5, { flip: true });
+    pedestal(W / 2 + 84, cy - 56, 60, r[1].c); drawHero(r[1].ch, W / 2 + 84, cy - 60, .5);
+  }
   ctx.save(); ctx.translate(W / 2, cy + 6); ctx.scale(bounce, bounce);
   text(wp ? L().win(pname(wp)) : L().draw, 0, 0, 60, wp ? wp.c.dark : COL.ink2, "center", 900, W - 80, 12);
   ctx.restore();
@@ -1832,7 +2053,7 @@ function render() {
   else if (state === "select") drawSelect();
   else if (state === "settings") drawSettings();
   else {
-    drawBoard(); drawBigCountdown(); drawItems(); drawPlayers(); drawParticles(); drawTension(); drawHUD();
+    drawBoard(); drawBigCountdown(); drawEntities(); drawParticles(); drawTension(); drawHUD();
     if (state === "count") drawCount();
     if (state === "play" && goT > 0) drawGo();
     if (state === "over") drawOver();
