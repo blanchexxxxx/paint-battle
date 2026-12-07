@@ -182,6 +182,8 @@ python build.py
 
 The game is plain Canvas and vanilla JavaScript, with no third-party libraries.
 
+> 📋 Taking over development? Start with [HANDOFF.md](HANDOFF.md) (handoff notes in Chinese: code layout, tests, how to regenerate the art, open questions).
+
 ## 🙏 Credits
 
 **Characters, background, clouds**: by [Kenney](https://www.kenney.nl), from [Cube Pets](https://kenney.nl/assets/cube-pets) (3D animal models, rendered to images with three.js), [Platformer Kit](https://kenney.nl/assets/platformer-kit) (floor tiles, wooden floor, brick walls, lock and star, also rendered from the 3D models) and [Background Elements Redux](https://opengameart.org/content/background-elements-redux), released under **CC0 1.0** (public domain). For this project the art was resized, desaturated and lightened to give it a soft pastel look.

@@ -182,6 +182,8 @@ python build.py
 
 整个游戏只用到 Canvas 和原生 JavaScript，没有任何第三方库。
 
+> 📋 接手开发请先读 [HANDOFF.md](HANDOFF.md)（交接文档：代码结构、测试方法、素材再生成方法、未决事项）。
+
 ## 🙏 素材署名
 
 **角色、背景、云朵**：[Kenney](https://www.kenney.nl) 的 [Cube Pets](https://kenney.nl/assets/cube-pets)（3D 动物模型）、[Platformer Kit](https://kenney.nl/assets/platformer-kit)（地砖、木地板、砖墙、锁、星星，同样是把 3D 模型渲染成贴图）与 [Background Elements Redux](https://opengameart.org/content/background-elements-redux)，采用 **CC0 1.0**（公共领域）协议。角色立绘和游戏内的小人是用 three.js 把 Cube Pets 的 3D 模型渲染成图片得到的；本项目做了缩放、降低饱和度、加描边等处理，以配合柔和的粉彩画风。

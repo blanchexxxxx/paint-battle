@@ -182,6 +182,8 @@ python build.py
 
 使っているのは Canvas と素の JavaScript だけで、外部ライブラリは使っていません。
 
+> 📋 開発を引き継ぐ方は、まず [HANDOFF.md](HANDOFF.md)（中国語の引き継ぎ資料：コード構成・テスト・素材の再生成・未解決事項）をお読みください。
+
 ## 🙏 素材クレジット
 
 **キャラクター・背景・雲**：[Kenney](https://www.kenney.nl) さんの [Cube Pets](https://kenney.nl/assets/cube-pets)（3D の動物モデル。three.js で画像にレンダリングして使用）、[Platformer Kit](https://kenney.nl/assets/platformer-kit)（床タイル・木の床・レンガの壁・カギ・星。こちらも 3D モデルを画像にレンダリング）と [Background Elements Redux](https://opengameart.org/content/background-elements-redux)。ライセンスは **CC0 1.0**（パブリックドメイン）です。やわらかいパステル調に合わせて、リサイズ・彩度ダウン・明るさアップの加工をしています。
