@@ -664,6 +664,63 @@ with sync_playwright() as p:
                   f'from {r["from"]} over {r["mid"]} (void={r["midVoid"]}) -> at {r["at"]} target {r["to"]}')
         check(f"[比赛结束] {st}: {runs} 局里找到能跨过水 / 墙的跳跃", found >= (runs + 1) // 2, f"{found}/{runs}")
 
+    # =============================================================== low frame rate (long frames are split into <= 1/40 s steps)
+    # PB.step(n, dt) runs n frames of length dt through the same advance(dt) as the real loop, so a 10 / 15 / 20 fps
+    # frame is simulated exactly as a slow machine would run it.
+    DASH = r"""(dt => { const p = PB.players[0];
+        WB.park(1, 38, 28); WB.clear(2, 15, 18, 25); PB.items.length = 0;
+        WB.place(0, 5, 20); p.cd = 0; p.mdx = 1; p.mdy = 0; p.face = 1;
+        const x0 = p.x; if (!PB.useSkill(p)) return null;
+        PB.step(Math.ceil(0.6 / dt), dt);
+        const rows = [19, 20, 21].map(y => { const xs = []; for (let x = 2; x <= 18; x++) if (PB.full(WB.idx(x, y)) === 1) xs.push(x); return xs; });
+        return { dist: (p.x - x0) / PB.board.CELL, rows }; })"""
+    fresh("meadow", chars=("elephant", "pig"))
+    ref = ev(f"{DASH}(1/60)")
+    span = lambda xs: (xs[0], xs[-1]) if xs else None
+    gapless = lambda xs: bool(xs) and xs[-1] - xs[0] + 1 == len(xs)
+    for name, dt in [("1/10", 1 / 10), ("1/15", 1 / 15), ("1/20", 1 / 20)]:
+        fresh("meadow", chars=("elephant", "pig"))
+        r = ev(f"{DASH}({dt})")
+        ok = all(gapless(xs) and abs(len(xs) - len(rx)) <= 1 and abs(xs[0] - rx[0]) <= 1 for xs, rx in zip(r["rows"], ref["rows"]))
+        check(f"[低帧率] dt={name}: 小象冲刺的中间一行和两侧都连续，和 dt=1/60 一样长（±1 格）", ok,
+              f"rows 19/20/21 = {[span(xs) for xs in r['rows']]} vs 1/60 {[span(xs) for xs in ref['rows']]}")
+        check(f"[低帧率] dt={name}: 冲刺距离和 dt=1/60 相差不到 10%", abs(r["dist"] / ref["dist"] - 1) < .1,
+              f"{r['dist']:.2f} vs {ref['dist']:.2f} cells")
+    # knock-back: two frozen players start overlapping; how far each is thrown in 1 s of game time
+    KNOCK = r"""(dt => { const a = PB.players[0], b = PB.players[1], C = PB.board.CELL;
+        WB.clear(2, 15, 18, 25); PB.items.length = 0; WB.park(0, 8, 20); WB.park(1, 9, 20);
+        const a0 = a.x, b0 = b.x; PB.step(Math.round(1 / dt), dt);
+        return [(a0 - a.x) / C, (b.x - b0) / C]; })"""
+    kn = {}
+    for name, dt in [("1/60", 1 / 60), ("1/10", 1 / 10)]:
+        fresh("meadow", chars=("pig", "elephant")); kn[name] = ev(f"{KNOCK}({dt})")
+    ratio = [x / y for x, y in zip(kn["1/10"], kn["1/60"])]
+    check("[低帧率] 撞人击退距离: dt=1/10 和 dt=1/60 相差不超过 10%",
+          kn["1/60"][0] > 1 and all(abs(q - 1) <= .1 for q in ratio),
+          f"1/10 {[round(v, 2) for v in kn['1/10']]} vs 1/60 {[round(v, 2) for v in kn['1/60']]} cells (x{ratio[0]:.3f})")
+    # a dashing elephant must hit a rival in its path, head-on or off-centre, not pass through it in one long frame
+    TUNNEL = r"""((dt, ox, oy) => { const p = PB.players[0], q = PB.players[1], C = PB.board.CELL;
+        WB.clear(2, 15, 18, 25); PB.items.length = 0;
+        WB.place(0, 5, 20); p.cd = 0; p.mdx = 1; p.mdy = 0; p.face = 1;
+        WB.park(1, 5, 20); q.x += ox * C; q.y += oy * C; q.ox = q.x; q.oy = q.y;
+        const qx = q.x, qy = q.y; if (!PB.useSkill(p)) return null; let hit = false;
+        for (let f = 0; f < Math.ceil(0.6 / dt); f++) { PB.step(1, dt); if (Math.hypot(q.x - qx, q.y - qy) > .5) hit = true; }
+        return hit; })"""
+    for name, dt in [("1/10", 1 / 10), ("1/20", 1 / 20)]:
+        fresh("meadow", chars=("elephant", "pig"))
+        miss = [(ox, oy) for oy in (0, .4, .8, 1.1, 1.3) for ox in (2, 2.3, 2.6, 2.9, 3.2, 3.5, 3.8, 4.1, 4.4, 4.7, 5)
+                if not ev(f"{TUNNEL}({dt}, {ox}, {oy})")]
+        check(f"[低帧率] dt={name}: 冲刺撞上挡路的对手（正面和偏 0.4～1.3 格，共 55 个位置），不会穿过去", not miss,
+              f"passed through at (dx, dy) cells: {miss}" if miss else "55/55 hit")
+    # match length: float drift of many small steps may end the match one frame late at most (60 fps already ends on frame 3601)
+    LEN = r"""(dt => { let f = 0; while (PB.state === 'play' && f < 5000) { PB.step(1, dt); f++; } return [f, PB.state]; })"""
+    lens = {}
+    for name, dt in [("1/60", 1 / 60), ("1/10", 1 / 10)]:
+        fresh("meadow", chars=("pig", "elephant")); ev("WB.park(0,1,1); WB.park(1,38,28)"); lens[name] = ev(f"{LEN}({dt})")
+    check("[低帧率] 一局的帧数: dt=1/60 是 3601 帧（不变），dt=1/10 是 600 或 601 帧（最多多一帧）",
+          lens["1/60"] == [3601, "over"] and lens["1/10"][1] == "over" and lens["1/10"][0] in (600, 601), lens)
+    inv("低帧率")
+
     # =============================================================== global invariant, every frame of whole CPU matches
     for st in ["mini", "random"]:
         fresh(st, count=4, mode="pve", chars=("cat", "panda", "rabbit", "chick"))
