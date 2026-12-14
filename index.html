@@ -564,7 +564,7 @@ function makeLine(spawns = []) {
     for (let k = 0; k < len; k++) {
       if (k === turn) { const ndx = dy * s, ndy = dx * s; dx = ndx; dy = ndy; }
       const i = y * COLS + x;
-      if (isVoid(x, y) || hard[i] || lockTile[i] || locked[i] || used.has(i) ||
+      if (isVoid(x, y) || hiddenCell(x, y) || hard[i] || lockTile[i] || locked[i] || used.has(i) ||
           spawns.some(sp => Math.abs(sp % COLS - x) + Math.abs(((sp / COLS) | 0) - y) < 4)) { ok = false; break; }
       cells.push(i); x += dx; y += dy;
     }
@@ -2379,7 +2379,7 @@ window.PB = {
   get half() { return half; }, get locked() { return locked; }, get hard() { return hard; }, get hardHits() { return hardHits; }, get hardBy() { return hardBy; }, get lockTile() { return lockTile; },
   get lines() { return lines; }, get eggs() { return eggs; },
   get board() { return { COLS, ROWS, CELL, BX, BY, BW, BH, PLAY, TOTAL, PR, stage: stageName }; },
-  get wall() { return wall; }, get rocks() { return rocks; }, get hedges() { return hedges; }, hedgeFrame: i => HEDGE_FRAMES[hedgeFrame(i)], get stageFix() { return stageFix; }, hiddenCell, buildStage,
+  get wall() { return wall; }, get rocks() { return rocks; }, get hedges() { return hedges; }, hedgeFrame: i => HEDGE_FRAMES[hedgeFrame(i)], get stageFix() { return stageFix; }, hiddenCell, buildStage, resetGame,
   ui(name) { const h = hits.find(h => h.name === name); return h ? [h.x + h.w / 2, h.y + h.h / 2] : null; },
   full, paintCell, paintHalf, checkEnclose, spawnItem, spawnInk, useSkill, checkLines,
   // fast-forward the simulation (used by the automated matchup tests)

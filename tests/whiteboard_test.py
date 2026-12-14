@@ -378,6 +378,15 @@ with sync_playwright() as p:
     ev(f"PB.paintCell({cs[2][0]},{cs[2][1]},1); PB.step(1)")
     check("[R7 奖励线] 补完半格和墨渍后触发", not ev(f"PB.lines.some(l=>l.cells[0]==={ln[0]})") and ev(f"PB.locked[{ln[0]}]") == 1)
     inv("奖励线")
+    # a line never starts on a cell hidden behind a tall wall (rock: 1 row, brick wall: 3 rows), like locks and items
+    for st in ["random", "meadow", "lake", "cross", "stones", "mini", "corridor"]:
+        r = ev(f"""(()=>{{ PB.sel.stage='{st}'; let bad=[], hid=0, n=0;
+            for(let k=0;k<60;k++){{ PB.resetGame(); const b=PB.board;
+              for(let y=0;y<b.ROWS;y++)for(let x=0;x<b.COLS;x++) if(PB.half[2*WB.idx(x,y)]!==255 && PB.hiddenCell(x,y)) hid++;
+              for(const l of PB.lines){{ n++; for(const i of l.cells) if(PB.hiddenCell(i%b.COLS,(i/b.COLS)|0)) bad.push([k,i%b.COLS,(i/b.COLS)|0]); }} }}
+            return [n, hid, bad]; }})()""")
+        check(f"[R7 奖励线] {st} 开局 60 次: 奖励线没有一格在高墙 / 岩石后面被挡住", r[0] >= 100 and not r[2],
+              f"lines={r[0]} hidden floor cells (sum over 60 boards)={r[1]} bad={r[2][:4]}")
 
     # =============================================================== R8 cells that can't be painted over
     fresh("meadow", chars=("pig", "elephant"))
