@@ -997,11 +997,10 @@ function useSkill(p) {
       p.slideT = 2.0; break;
     case "panda": {
       const sq = []; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) sq.push([x, y]);
-      stamp(p, cx, cy, sq);
+      stamp(p, cx, cy, sq);                                    // one coat; a wooden tile not yet fully ours is not locked
       for (const [x, y] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const i = (cy + y) * COLS + cx + x;
         if (isVoid(cx + x, cy + y)) continue;
-        paintCell(cx + x, cy + y, p.id, { force: true });
         if (full(i) === p.id && !locked[i]) locked[i] = p.id;
       }
       SFX.lock(); SFX.stamp(); burst(px, py, PALETTE.lime.body, 20, 180); break;

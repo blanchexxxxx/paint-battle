@@ -519,10 +519,13 @@ with sync_playwright() as p:
     held("KeyD", "WB.move(0,40)")
     r = ev("[PB.full(WB.idx(6,3)), PB.full(WB.idx(7,3)), WB.cell(PB.players[0])[0]]")
     check("[R10 木地板] 刷子从旁边走过一遍，旁边的木地板只算一遍", r[0] == 1 and r[2] >= 8 and r[1] != 1, r, bug="B4")
-    # known bug B1: panda's skill paints its centre plus with force:true, skipping the second coat
+    # (was B1) panda's skill used to repaint its centre plus with force:true, skipping the second coat
     ev("(()=>{WB.clear(15,20,25,28); PB.hard[WB.idx(21,24)]=1; WB.place(0,20,24); const q=PB.players[0]; q.ch='panda'; q.cd=0; PB.useSkill(q);})()")
+    r = ev("[PB.full(WB.idx(21,24)), PB.locked[WB.idx(21,24)], PB.locked[WB.idx(20,24)], PB.locked[WB.idx(19,24)]]")
+    check("[R10 木地板] 熊猫的技能放一次也只算一遍 (不能一次涂上木地板并锁定)，十字里的普通格照常锁定", r[0] != 1 and r[1:] == [0, 1, 1], r)
+    ev("(()=>{const q=PB.players[0]; q.cd=0; PB.useSkill(q);})()")   # second cast on the same spot = second coat
     r = ev("[PB.full(WB.idx(21,24)), PB.locked[WB.idx(21,24)]]")
-    check("[R10 木地板] 熊猫的技能放一次也只算一遍 (不能一次涂上木地板并锁定)", r[0] != 1 and r[1] == 0, r, bug="B1")
+    check("[R10 木地板] 熊猫原地再放一次: 木地板涂上并锁定", r == [1, 1], r)
     # (was B2) a forced repaint (enclosure) must void the old painter's half-done coat on the tile
     r = ev("""(()=>{ WB.clear(28,20,38,28); const i=WB.idx(33,24); PB.hard[i]=1; const o={hit:true,quiet:true};
         PB.paintCell(33,24,2,o);                               // P2: first coat on the empty tile
