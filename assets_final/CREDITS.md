@@ -12,9 +12,10 @@ Characters (hero_* / sp_*): the "Cube Pets" 3D models (GLB) were rendered to tra
 then saturation was lowered (×0.84), a soft dark rim (hero) or a white + dark rim (sprites) was added, and they were resized.
 The models themselves are unmodified.
 
-Board textures (floor_* / wall_* / tile_planks / tile_lock / tile_star): "Platformer Kit" 3D models rendered the same way
-(straight from above for tops, straight from the front for front faces, the board camera for lock and star),
-then softened (lower saturation, lightened) and resized.
+Board textures (floor_* / wall_* / hedge_* / rock / tile_planks / tile_lock / tile_star): "Platformer Kit" 3D models rendered
+the same way (straight from above for tops, straight from the front for front faces, the board camera for lock, star and rock),
+then softened (lower saturation, lightened) and resized. wall_top is the brick's front render turned by 90°; the game cuts
+hedge_top / hedge_front into per-cell slices. water.png is a "Map Pack" tile, desaturated and lightened; the game repeats it.
 
 | File | Depicts | Source pack | Source page | Original file | License |
 |---|---|---|---|---|---|
@@ -27,7 +28,12 @@ then softened (lower saturation, lightened) and resized.
 | hero_cat.png, sp_cat_f.png, sp_cat_b.png | Grey cat — selectable character (full-body portrait + in-game front/back sprites) | Cube Pets 2.0 | https://kenney.nl/assets/cube-pets | Models/GLB format/animal-cat.glb | CC0 1.0 |
 | hero_bear.png, sp_bear_f.png, sp_bear_b.png | Polar bear — selectable character (full-body portrait + in-game front/back sprites) | Cube Pets 2.0 | https://kenney.nl/assets/cube-pets | Models/GLB format/animal-polar.glb | CC0 1.0 |
 | floor_top.png, floor_front.png | White floor tile (top view) and the side of the slab (front view) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/block-snow-low.glb | CC0 1.0 |
-| wall_top.png, wall_front.png | Brick wall: top view and front view (low wall = 1 course, high wall = 3 courses) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/brick.glb | CC0 1.0 |
+| wall_front.png | Brick wall front face (high wall = 3 courses) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/brick.glb | CC0 1.0 |
+| wall_top.png | Brick wall top (the brick's front render turned by 90°, lighter) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/brick.glb | CC0 1.0 |
+| hedge_top.png | Hedge seen from above (whole hedge; low walls are cut from it per cell) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/hedge.glb | CC0 1.0 |
+| hedge_front.png | Hedge seen from the front (front faces of the low walls) | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/hedge.glb | CC0 1.0 |
+| rock.png | Rock pile seen by the board camera — one rock covers 2×2 cells | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/rocks.glb | CC0 1.0 |
+| water.png | Light-blue rippled water, seamless tile (the sea and the holes in the board) | Map Pack | https://kenney.nl/assets/map-pack | PNG/mapTile_187.png | CC0 1.0 |
 | tile_planks.png | Wooden planks (top view) — "hard" floor that needs two coats of paint | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/platform.glb | CC0 1.0 |
 | tile_lock.png | Gold padlock — lock tile marker | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/lock.glb | CC0 1.0 |
 | tile_star.png | Gold star — bonus line ends | Platformer Kit 4.1 | https://kenney.nl/assets/platformer-kit | Models/GLB format/star.glb | CC0 1.0 |
@@ -73,6 +79,10 @@ https://creativecommons.org/licenses/by/4.0/ — modified: rendered from SVG, re
 python tools/render_models.py "<Cube Pets>/Models/GLB format" renders pig elephant bunny chick penguin panda cat polar
 python tools/make_character_art.py renders assets_final
 python tools/render_props.py "<Platformer Kit>/Models/GLB format" props
-python tools/make_props.py props assets_final
+python tools/make_props.py props assets_final --map "<Map Pack>/PNG"
 python build.py
 ```
+
+Both tools take output names at the end to rebuild only those files, e.g.
+`python tools/render_props.py "<Platformer Kit>/Models/GLB format" props hedge_top hedge_front rocks_iso brick_front` and
+`python tools/make_props.py props assets_final --map "<Map Pack>/PNG" hedge_top hedge_front rock wall_top water`.
