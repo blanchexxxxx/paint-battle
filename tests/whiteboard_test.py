@@ -620,6 +620,40 @@ with sync_playwright() as p:
     shot("half_cell")
     inv("半格")
 
+    # =============================================================== match ends while the rabbit is in the air
+    # Find a hop whose path crosses water / a wall, stop the match on a frame where the rabbit is over it:
+    # it must end up on its landing cell (checked at take-off), not in the hole.
+    HOP_END = r"""(()=>{ const b=PB.board, p=PB.players[0], C=b.CELL, isV=(x,y)=>x<0||y<0||x>=b.COLS||y>=b.ROWS||PB.half[2*WB.idx(x,y)]===255;
+        const cellAt=(px,py)=>[Math.floor((px-b.BX)/C), Math.floor((py-b.BY)/C)];
+        for(let y=1;y<b.ROWS-1;y++) for(let x=1;x<b.COLS-1;x++) for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          if(isV(x,y) || !isV(x+dx,y+dy)) continue;
+          WB.place(0,x,y); p.cd=0; p.mdx=dx; p.mdy=dy; p.face=dx||1;
+          if(!PB.useSkill(p)) continue; const h=p.hop;
+          for(let n=2;n<22;n++){ const k=Math.min(1,n/60/h.dur), e=1-Math.pow(1-k,2), c=cellAt(h.fx+(h.tx-h.fx)*e, h.fy+(h.ty-h.fy)*e);
+            if(!isV(...c)) continue;
+            PB.step(n-1);
+            const k2=Math.min(1,(h.t+1/60)/h.dur), e2=1-Math.pow(1-k2,2), mid=cellAt(h.fx+(h.tx-h.fx)*e2, h.fy+(h.ty-h.fy)*e2);
+            const to=cellAt(h.tx,h.ty); PB.timeLeft=1e-6; PB.step(1);
+            const at=WB.cell(p);
+            return {from:[x,y], mid, midVoid:isV(...mid), to, at, atVoid:isV(...at), state:PB.state, hop:!!p.hop, onTarget:p.x===h.tx&&p.y===h.ty};
+          }
+          p.hop=null; }
+        return null; })()"""
+    def hop_end(st):
+        fresh(st, chars=("rabbit", "elephant"))
+        ev("WB.park(1, ...(()=>{const c=WB.cell(PB.players[1]);return c})())")
+        return ev(HOP_END)
+    for st, runs in [("stones", 2), ("random", 8)]:
+        found = 0
+        for k in range(runs):
+            r = hop_end(st)
+            if not r: continue
+            found += 1
+            check(f"[比赛结束] {st} #{k + 1}: 兔兔在水 / 墙上方时比赛结束，落在起跳时选好的落点上",
+                  r["midVoid"] and r["state"] == "over" and not r["hop"] and r["onTarget"] and not r["atVoid"] and r["at"] == r["to"],
+                  f'from {r["from"]} over {r["mid"]} (void={r["midVoid"]}) -> at {r["at"]} target {r["to"]}')
+        check(f"[比赛结束] {st}: {runs} 局里找到能跨过水 / 墙的跳跃", found >= (runs + 1) // 2, f"{found}/{runs}")
+
     # =============================================================== global invariant, every frame of whole CPU matches
     for st in ["mini", "random"]:
         fresh(st, count=4, mode="pve", chars=("cat", "panda", "rabbit", "chick"))

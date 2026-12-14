@@ -1091,7 +1091,10 @@ const pct = p => counts[p.id] / (2 * PLAY) * 100;
 function ranking() { return players.slice().sort((a, b) => score(b) - score(a)); }
 function endMatch() {
   timeLeft = 0; state = "over"; overT = 0; bannerT = 0; eggs = [];
-  for (const p of players) { p.trail = []; p.speedT = 0; p.slideT = 0; p.dashT = 0; p.hop = null; }
+  for (const p of players) {
+    if (p.hop) { p.x = p.ox = p.hop.tx; p.y = p.oy = p.hop.ty; }      // mid-air rabbit: put it down on its landing spot (checked not to be a hole at take-off), not over water or a wall
+    p.trail = []; p.speedT = 0; p.slideT = 0; p.dashT = 0; p.hop = null;
+  }
   const r = ranking();
   winner = r.length > 1 && score(r[0]) === score(r[1]) ? 0 : r[0].id;
   SFX.end();
