@@ -1,6 +1,6 @@
 # 交接文档 · 涂地大作战（paint-battle）
 
-> 最后更新：2026-12-14（修白板 bug：木地板换主人清零、熊猫和刷子一次只算一遍、比赛结束时兔兔落地、奖励线不刷在墙后；圈地占木地板写成规则） · 当前版本：v5.2（分支 `feat/fix-whiteboard-bugs`） · 状态：维护中
+> 最后更新：2026-12-14（生产热修：水面改成静止、随地板层缓存，线上帧率从约 15 回到约 100；新增帧率测试 `fps_test.py`） · 当前版本：v5.2.1（分支 `fix/water-perf-hotfix`） · 状态：维护中
 > 给接手这个项目的人或 AI 助手：先读完这一页，再改代码。
 > **怎么干活**（worktree、派 subagent、方案评审台、PR 流程、验收）以 [CLAUDE.md](CLAUDE.md) 为准，自 prompt #22 起严格执行。
 
@@ -69,13 +69,13 @@ README.md / README.ja.md / README.en.md   ← 三语说明，顶部有切换按�
   - 选角界面的技能示意图在 `SHAPES` 里，改技能形状时要同步修改。
 - **电脑 AI**：`aiPlan` / `aiInput`，三档难度见 `AI_LV`。转向是渐变的，路线是不规则的圈，故意做得不像机器人（第 7 条 prompt）。
 - **绘制（2.5D，视角固定）**：
-  - 静态地板先画到一张离屏画布上缓存（`floorLayer`），已涂的格子从小图集里贴（`tileAtlas`）。
+  - 静态地板（连同下面的海面）先画到一张离屏画布上缓存（`floorLayer`），已涂的格子从小图集里贴（`tileAtlas`）。缓存键里要有所有用到的图片是否已加载（`!!IMG.xxx`），否则图片晚于第一次建图层时，整局都用退回的纯色。
   - 墙、道具、星星、蛋和角色按 y 坐标从后往前排序后绘制（`drawEntities`）。被墙挡住的角色会半透明地再画一次。
   - 地板完全涂满、4 名玩家时，一帧约 5 ms。
 - **尺寸**：`PR` 是角色半径（约 0.75 × CELL）。
   - 角色图高 `PR*3.9`；一块地砖 = 2×2 格。
   - 矮墙（树篱）正面高 0.72 格（约 `PR*0.95`），顶面比脚印往后伸 0.72 格；高墙（砖墙）抬高 `PR*2.7`（3 层砖）。岩石精灵宽 `ROCK_W` = 2.5 格（脚印 2×2 格），底边落在脚印下沿往下 0.12 格。
-  - 海面 / 水洞：`water.png` 平铺，每块 48 逻辑像素（`SEA_TILE`），每秒向右漂 3 px、向下漂 1.2 px；上面只叠一层代码画的浅色渐变。
+  - 海面 / 水洞：`water.png` 平铺，每块 48 逻辑像素（`SEA_TILE`），静止，随 `floorLayer` 每关缓存一次（`drawSea(g)` 画进地板层的离屏画布，每帧不再重画）；上面只叠一层代码画的浅色渐变。
   - 道具 `PR*1.6`，锁和星星约 `PR*1.2～1.5`。
 - **测试接口**：`window.PB` 可以读写几乎所有状态。
   - `PB.step(n)`：快进 n 帧，并且不依赖真实帧率。
@@ -91,6 +91,8 @@ python tests/e2e_test.py out - chrome                 # 86 项功能测试，约
 python tests/e2e_test.py out https://blanchexxxxx.github.io/paint-battle/ chrome   # 测线上版
 python tests/whiteboard_test.py out - chrome          # 白板 11 条要求 + counts 不变量，193 项，约 2 分钟（机器忙时 10 分钟以上）
 python tests/matchup_test.py out                     # 8 个角色两两对战 + 4 人局，344 项，约 10 分钟
+python tests/fps_test.py                             # 真实帧率：4 关 × DPR 1/2，会打开一个 Chrome 窗口，约 1 分钟
+python tests/fps_test.py --url <旧版 index.html 或网址> --dpr1 50 --dpr2 30   # 测别的版本 / 改阈值
 python tests/perf_test.py                            # 每帧耗时，会打开一个浏览器窗口
 python tools/docs_screenshots.py                     # 重新生成 README 截图（之后用 PIL 量化到 256 色压缩体积）
 ```
@@ -98,6 +100,13 @@ python tools/docs_screenshots.py                     # 重新生成 README 截�
 v5 最后一次测试结果：功能测试 75/75（Chrome、Edge、线上版）；对战测试 344/344。
 v5.1（墙和水）：功能测试 86/86（Chrome，本地）；白板测试 163 passed / 4 KNOWN-FAIL / 0 FAIL；对战测试 344/344。新增 11 项（功能测试）：石阵固定布局（12 块树篱、12 块岩石）/ 四向对称、兔兔能跳过树篱、岩石挡住跳跃、6 个固定关卡 + 随机关卡 60 次生成的「每个 VOID 格都有外观、树篱和岩石都是完整的偶数对齐 2×2 块、没有 T 形树篱、地板连通、没有 1 格缝」检查、随机关卡里树篱 / 砖墙 / 岩石 / 水塘都会出现。
 v5.2（白板 bug 修复）：功能测试 86/86、白板测试 193/193（0 KNOWN-FAIL）、对战测试 344/344（Chrome，本地）。
+v5.2.1（水面掉帧热修）：功能测试 86/86、白板测试 193/193、对战测试 344/344、帧率测试 8/8（Chrome，本地）。
+
+**帧率测试 `fps_test.py`**（2026-12-14 加入）：其他测试都用 `PB.step` 快进，只跑 `update`、最后才画一次，所以**测不到渲染性能**。这个测试打开一个真实的 Chrome 窗口（参数 `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows`），在 meadow、lake、stones、corridor 四关各开一局 4 人对局，倒计时用 `PB.step` 跳过，然后让游戏自己的 `requestAnimationFrame` 主循环跑 1 秒热身、再测 3 秒：平均帧率和最差一帧。视口 1000×860，DPR 1（canvas 970×816）和 DPR 2（canvas 1940×1632）各跑一遍。
+- 阈值：DPR 1 ≥ 50 fps、DPR 2 ≥ 30 fps（`--dpr1` / `--dpr2` 可改），低于阈值打印 `FAIL`、退出码为 1。最后一行 `N/8 passed`。
+- **判红先重跑**：机器上同时有别的浏览器、别的测试套件在跑时，数字会明显偏低（同一份代码第一次跑出 DPR 1 32～49 fps，关掉干扰后 99～105 fps）。窗口要留在屏幕上，不要最小化（测到页面被隐藏会直接报错退出）；如果某关正好约 1 fps、最差帧约 1000 ms，是 Chrome 把被挡住的窗口降到每秒 1 帧，测试会在那一行下面提示，不是渲染慢。60 Hz 显示器上帧率最多 60，所以阈值定在 60 以下。`--headless` 也能跑，但无头模式的渲染路径不同，数字不能和有窗口的比。
+- 当前结果（2026-12-14，修水面之后，同一台机器跑两次）：DPR 1 四关 98.7～111.7 fps，DPR 2 四关 79.7～90.9 fps，两次都 8/8 passed。修之前的 main（`e7f8267`）：DPR 1 10.1～13.4 fps、DPR 2 6.3～6.8 fps，0/8。PR #2 之前（`6dcd6b2`）：DPR 1 76.1～106.8 fps、DPR 2 57.1～69.9 fps，8/8（这一版最差帧有 500～850 ms 的卡顿，前一次跑还有一关掉到 29.7 fps）。
+- 测试点菜单前会先把鼠标移到左上角：有窗口时，停在窗口上的真实鼠标会让菜单的悬停项变成「设置」，空格就进错界面。
 
 **白板测试 `whiteboard_test.py`**（2026-12-14 加入）：每条白板要求（道具、灰色墨渍、第 3/4 个电脑、速度道具、随机尺寸、关卡、奖励线、锁定格、角色技能、木地板、半格）各有若干行为断言，外加全局不变量：`counts` 各项之和 = 半格总数、且与 `half` 数组实际统计一致、锁定格的颜色永远等于锁定者。不变量在每节之后查一次，并在两局 4 个 CPU 打满 60 秒的对局里**每一帧**都查。
 - 输出：每项 `PASS` / `FAIL` / `KNOWN-FAIL`，最后一行 `N/M passed, K KNOWN-FAIL`；有 FAIL 时退出码为 1。`KNOWN-FAIL` 是已确认、还没修的 bug（`check(..., bug="Bx")`），修好后该项会打印 `PASS ... [Bx no longer reproduces]`，届时把标记删掉。B1～B4 已在 v5.2 修好或写成规则，目前没有 KNOWN-FAIL。
@@ -179,6 +188,12 @@ python tools/make_props.py props assets_final --map "<Map Pack>/PNG" hedge rock 
 - **本机的 Claude Code 记忆**（如“用中文回复”“自动批准工具调用”）不会跟着仓库走，换平台后要重新告诉新的助手。
 
 ## 8. 踩坑 / 已知问题
+
+- **水面掉帧热修（2026-12-14，生产热修）**：
+  - **PR #2 的水面每帧整块图案填充，线上帧率从约 100 掉到约 15**：`drawSea()` 每帧在圆角裁剪区里用 `water.png` 图案（带漂移偏移）把整块海面（820×622 逻辑像素，DPR 2 下像素数再乘 4）重新填一遍，再叠一层渐变。图案填充 + 裁剪在 Chrome 里很贵，单这一步就占了大半帧时间。实测（`fps_test.py`，有窗口）：PR #2 之前（`6dcd6b2`）和修好之后 DPR 1 都在 100 fps 上下，修之前的 main 只有 10～13 fps（DPR 2 只有 6～7）。
+  - **修法：水面不再漂移**，开局时在 `floorLayer()` 的离屏缓存里画一次，每帧零额外开销。落败的备选是“缓存一张动态水面图层、每帧按漂移量贴一次”：在 DPR 2 下比静态水面慢 30%～70%，漂移本身也不是主人要求的效果。
+  - **缓存键必须带上 `!!IMG.water`**：图片是异步解码的，如果第一次建地板层时水面图片还没加载完，`drawSea` 会退回纯色；缓存键里没有 `IMG.water` 的话图层不会重建，整局海面都是纯色（评审时复现过）。以后往缓存图层里加任何图片，都要把它加进缓存键。
+  - **为什么所有测试都没抓到**：`whiteboard_test.py`、`matchup_test.py` 停掉真实主循环、用 `PB.step` 快进，`step(n)` 跑 n 次 `update` 只画一次，渲染再慢也只是测试稍慢一点，不会失败；`e2e_test.py` 虽然有几段按真实时间跑，但只断言状态、不看帧率（10 fps 下状态照样对）；`perf_test.py` 只打印耗时、没有阈值，也没人跑。**以后改渲染（`render`、`draw*`、`floorLayer`、`tileAtlas`、素材尺寸）必须跑 `tests/fps_test.py`，PR 里贴数字**（已写进 CLAUDE.md 的本项目约定）。
 
 - **白板 bug 修复（2026-12-14，prompt #23 批准）**：
   - **`force` 涂法绕过了木地板的状态清零**：`hardHits` / `hardBy` 只在 `paintCell` 正常涂两遍的分支里清零，圈地、奖励线色带、熊猫技能都用 `force` 改主人，于是旧进度留了下来（B2）。现在只要格子真的换了主人就清零，放在 `setHalf` 之后，不管走哪条路径。以后再加 `force` 涂法，不用再单独处理木地板。
