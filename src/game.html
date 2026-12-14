@@ -380,8 +380,9 @@ let COLS = 40, ROWS = 30, CELL = 20, TOTAL = 1200, BX = 16, BY = 84, BW = 800, B
 let half = new Uint8Array(TOTAL * 2), paintT = new Float32Array(TOTAL), locked = new Uint8Array(TOTAL), lockTile = new Uint8Array(TOTAL);
 let hard = new Uint8Array(TOTAL), hardBy = new Uint8Array(TOTAL), hardHits = new Uint8Array(TOTAL);
 // Walls are VOID cells with a look: 0 none (a VOID cell without a wall is water), 1 low wall = hedge, 2 high wall = bricks,
-// 3 rock (a 2×2-cell sprite; `rocks` holds the top-left cell of each). High walls and rocks stop the rabbit's hop.
-let wall = new Uint8Array(TOTAL), wallCells = [], rocks = [], stageFix = { patched: 0, pruned: 0, tries: 0 };
+// 3 rock. Hedges and rocks are 2×2-cell sprites on the even grid: `hedges` / `rocks` hold the top-left cell of each
+// block (`hedgeSet` = the same as a Set). Brick cells (`wallCells`) are drawn per cell. High walls and rocks stop the hop.
+let wall = new Uint8Array(TOTAL), wallCells = [], rocks = [], hedges = [], hedgeSet = new Set(), stageFix = { patched: 0, pruned: 0, tries: 0 };
 const tall = v => v >= 2;
 let counts = new Array(10).fill(0);                 // in half-cells; index 0 = empty, 1..4 players, 9 ink
 let stageKey = "meadow", stageName = "meadow", stageSeq = 0;
@@ -398,7 +399,7 @@ function setBoard(cols, rows) {
   PR = clamp(Math.round(CELL * .75), 11, 17); SK = Math.sqrt(CELL / 20);
   half = new Uint8Array(TOTAL * 2); paintT = new Float32Array(TOTAL); locked = new Uint8Array(TOTAL); lockTile = new Uint8Array(TOTAL);
   hard = new Uint8Array(TOTAL); hardBy = new Uint8Array(TOTAL); hardHits = new Uint8Array(TOTAL);
-  wall = new Uint8Array(TOTAL); wallCells = []; rocks = [];
+  wall = new Uint8Array(TOTAL); wallCells = []; rocks = []; hedges = [];
 }
 function blob(cx, cy, r, fn) {
   for (let y = Math.floor(cy - r); y <= cy + r; y++)
@@ -412,7 +413,8 @@ function buildStage(key) {
   let t = 0;
   while (!tryStage(key, t >= 40)) t++;                         // wild: re-roll a layout that would need patching
   stageFix.tries = t + 1;
-  for (let i = 0; i < TOTAL; i++) if (wall[i] && wall[i] !== 3) wallCells.push(i);
+  for (let i = 0; i < TOTAL; i++) if (wall[i] === 2) wallCells.push(i);
+  hedgeSet = new Set(hedges);
 }
 // Builds one layout. Returns false (wild only) when the clean-up below would touch a rock or wall off a pocket next
 // to a wall: either would leave cells that block movement without a look of their own.
@@ -438,6 +440,7 @@ function tryStage(key, lastTry) {
   const put = (x, y, w, h, kind) => {
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) { setVoid(yy * COLS + xx); wall[yy * COLS + xx] = kind; }
     if (kind === 3) rocks.push(y * COLS + x);
+    if (kind === 1) for (let yy = y; yy < y + h; yy += 2) for (let xx = x; xx < x + w; xx += 2) hedges.push(yy * COLS + xx);
   };
   if (key === "stones") {
     // fixed design, mirrored into all four quarters: an L-shaped hedge (three 2×2 blocks) and three rocks per quarter
@@ -489,23 +492,23 @@ function tryStage(key, lastTry) {
   }
   const pruned = [];
   for (let i = 0; i < TOTAL; i++) if (half[2 * i] !== VOID && comp[i] !== best) { setVoid(i); pruned.push(i); }
-  // Every cell blocked by the clean-up needs a look. A filled slot copies the hedge / brick wall it fills against
-  // (next to water it simply becomes water). A rock is a fixed 2×2 picture and cannot grow, and a pocket walled off
-  // by hedges would turn into a stray puddle: such a wild layout is re-rolled instead.
+  // Every cell blocked by the clean-up needs a look. A filled slot copies the brick wall it fills against (next to
+  // water it simply becomes water). Hedges and rocks are fixed 2×2 pictures and cannot grow, and a pocket walled off
+  // by walls would turn into a stray puddle: such a wild layout is re-rolled instead.
   const near = (i, d, f) => { const x = i % COLS, y = (i / COLS) | 0;
     for (let yy = y - d; yy <= y + d; yy++) for (let xx = x - d; xx <= x + d; xx++)
       if ((d > 1 || xx === x || yy === y) && !(xx === x && yy === y) && xx >= 0 && yy >= 0 && xx < COLS && yy < ROWS && f(yy * COLS + xx)) return true;
     return false; };
-  const isRock = j => wall[j] === 3, isWall = j => wall[j] === 1 || wall[j] === 2;
-  if (!lastTry && key === "wild" && (patched.some(i => near(i, 2, isRock)) || pruned.some(i => near(i, 2, isRock) || near(i, 1, isWall)))) return false;
+  const isSprite = j => wall[j] === 1 || wall[j] === 3, isWall = j => wall[j] > 0;
+  if (!lastTry && key === "wild" && (patched.some(i => near(i, 2, isSprite)) || pruned.some(i => near(i, 2, isSprite) || near(i, 1, isWall)))) return false;
   const fixed = new Set(patched);
   for (let pass = 0; pass < 2; pass++) for (const i of patched) {
     if (wall[i]) continue;
     const nb = [];
     near(i, 1, j => { if (half[2 * j] === VOID) nb.push(j); return false; });
     if (nb.some(j => !wall[j] && !fixed.has(j))) continue;               // next to water: stays water
-    const w = nb.find(isWall);
-    if (w !== undefined) wall[i] = wall[w];
+    const w = nb.find(j => wall[j] === 2);
+    if (w !== undefined) wall[i] = 2;
   }
   stageFix = { patched: patched.length, pruned: pruned.length, tries: 0 };
   PLAY = 0;
@@ -1546,12 +1549,11 @@ function makeStageThumbs() {
       if (isWater(i % COLS, (i / COLS) | 0)) continue;
       if (pass === 0) { g.fillStyle = "#b39c98"; g.fillRect(x, y + 6, u, u); }             // side of the slab
       else if (pass === 1) { g.fillStyle = "#f6f4f1"; g.fillRect(x, y, u, u); }
-      else if (wall[i] && wall[i] !== 3) {                    // hedge (green) / brick wall
-        const up = wall[i] === 2 ? 5 : 2;
-        g.fillStyle = wall[i] === 2 ? "#a9837a" : "#6f9580"; g.fillRect(x, y - up + u, u, up);
-        g.fillStyle = wall[i] === 2 ? "#d9b8ab" : "#9dc4a9"; g.fillRect(x, y - up, u, u);
+      else if (wall[i] === 2) {                               // brick wall
+        g.fillStyle = "#a9837a"; g.fillRect(x, y - 5 + u, u, 5); g.fillStyle = "#d9b8ab"; g.fillRect(x, y - 5, u, u);
       }
     }
+    for (const i of hedges) drawHedgeBlock(g, i, ox, oy, u);       // hedges: the same block pictures as in the game
     for (const i of rocks) {                                    // rocks: the rock picture over its 2×2 footprint
       const x = ox + (i % COLS + 1) * u, y = oy + (((i / COLS) | 0) + 2) * u, im = IMG.rock;
       if (im) { const w = u * ROCK_W, h = w * im.height / im.width; g.drawImage(im, x - w / 2, y - h + u * .12, w, h); }
@@ -1635,10 +1637,12 @@ function drawSelect() {
     else if (k === "star") icon("tile_star", x, y - 1, 34);
     else if (k === "hard") icon("tile_planks", x, y, s);
     else if (k === "ink") { block(x - s / 2, y - s / 2 + 2, s, 4, COL.ink, COL.inkSide); inkDots(x - s / 2, y - s / 2 - 2, s); }
-    else if (k === "low") {                                  // a short hedge seen by the board camera
-      const tp = IMG.hedge_top, fr = IMG.hedge_front, w = 40, by = y + 14, fh = 10, th = 14;
-      if (fr) ctx.drawImage(fr, x - w / 2, by - fh, w, fh);
-      if (tp) ctx.drawImage(tp, x - w / 2, by - fh - th, w, th);
+    else if (k === "low") {                                  // a short hedge: two blocks (left end + right end)
+      const im = IMG.hedge, u = 9;
+      if (im) for (const [f, dx] of [[1, -u], [3, u]]) {
+        const fw = im.width / HEDGE_FRAMES.length, w = fw * u / HEDGE_PX;
+        ctx.drawImage(im, f * fw, 0, fw, im.height, x + dx - w / 2, y + 4 - im.height * u / HEDGE_PX / 2, w, im.height * u / HEDGE_PX);
+      }
     } else if (k === "high") {                               // brick wall (3 courses) with a rock in front
       const ch = 8, w = 22, by = y + 12, bx = x - 8;
       for (let j = 0; j < 3; j++) if (IMG.wall_front) ctx.drawImage(IMG.wall_front, bx - w / 2, by - (j + 1) * ch, w, ch + .5);
@@ -1992,41 +1996,54 @@ function drawEgg(e) {
   if (!icon("ab_chick", 0, -s * .42, s)) { ctx.fillStyle = "#fff6e6"; ctx.beginPath(); ctx.ellipse(0, -s * .4, s * .32, s * .4, 0, 0, 7); ctx.fill(); }
   ctx.restore();
 }
-// Low wall = hedge. hedge_top / hedge_front show one whole hedge (1 × 0.3 model units from above, 1 × 0.4 from the
-// front); a cell is 0.15 units. Each half of a cell shows the hedge's own bevelled end / edge where that side is open,
-// and a thin band from the hedge's even-coloured middle where more hedge continues, so runs and corners join up.
-function drawHedge(i) {
-  const C = CELL, cx = i % COLS, cy = (i / COLS) | 0, x = BX + cx * C, y = BY + cy * C, lf = wallLift(1), h2 = C / 2;
-  const tp = IMG.hedge_top, fr = IMG.hedge_front, open = (dx, dy) => wallAt(cx + dx, cy + dy) !== 1;
-  const oL = open(-1, 0), oR = open(1, 0);
-  // [start, length] in image px of the slice for the first / second half of a cell along one axis
-  const slice = (size, unit, first, isOpen) => isOpen ? [first ? 0 : size - unit, unit] : [size / 2 - 1, 2];
-  if (wallAt(cx, cy + 1) < 1 && lf > 0) {                     // front face
-    if (fr) for (let q = 0; q < 2; q++) {
-      const [sx, sw] = slice(fr.width, fr.width * .075, !q, q ? oR : oL);
-      ctx.drawImage(fr, sx, 0, sw, fr.height, x + q * h2, y + C - lf, h2 + .5, lf + .5);
-    } else { ctx.fillStyle = "#7f9f8a"; ctx.fillRect(x, y + C - lf, C, lf); }
-  }
-  if (!tp) { ctx.fillStyle = "#9cc3a6"; ctx.fillRect(x, y - lf, C, C); return; }
-  const oT = open(0, -1), oB = open(0, 1);
-  for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {
-    const [sx, sw] = slice(tp.width, tp.width * .075, !qx, qx ? oR : oL), [sy, sh] = slice(tp.height, tp.height / 4, !qy, qy ? oB : oT);
-    ctx.drawImage(tp, sx, sy, sw, sh, x + qx * h2, y - lf + qy * h2, h2 + .5, h2 + .5);
-  }
+// Low wall = hedge: 2×2-cell blocks on the even grid. hedge.png holds one picture per neighbour pattern (rendered in
+// the game's own projection by tools/render_props.py, so blocks join without a seam): straight hS (alone), hL hM hR
+// (left end / middle / right end), vT vM vB (top end / middle / bottom end), and the corners cNE cNW cWS cES
+// (named by the two sides that continue). Each frame is HEDGE_PX px per cell with the block's ground centre in the middle.
+const HEDGE_FRAMES = ["hS", "hL", "hM", "hR", "vT", "vM", "vB", "cNE", "cNW", "cWS", "cES"], HEDGE_PX = 45;
+function hedgeFrame(i) {
+  const x = i % COLS, W = x >= 2 && hedgeSet.has(i - 2), E = x + 2 < COLS && hedgeSet.has(i + 2);
+  const N = hedgeSet.has(i - 2 * COLS), S = hedgeSet.has(i + 2 * COLS);
+  let f = "hM";                                              // (T-junctions and crossings never occur; drawn as a middle piece)
+  if ((N || S) && (E || W)) { if (!(N && S) && !(E && W)) f = "c" + (N ? "N" : "") + (S && W ? "WS" : S ? "ES" : W ? "W" : "E"); }
+  else if (N || S) f = N && S ? "vM" : S ? "vT" : "vB";
+  else f = E && W ? "hM" : E ? "hL" : W ? "hR" : "hS";
+  return HEDGE_FRAMES.indexOf(f);
 }
-// a rock: one 2×2-cell sprite standing on its footprint, with a soft shadow on the floor (light from the upper left)
+// one hedge block (top-left cell i) on context g; ox/oy = board origin, u = cell size
+function drawHedgeBlock(g, i, ox, oy, u) {
+  const im = IMG.hedge, cx = ox + (i % COLS + 1) * u, cy = oy + (((i / COLS) | 0) + 1) * u;
+  if (!im) { g.fillStyle = "#7f9f8a"; g.fillRect(cx - u, cy - u * .3, 2 * u, u * 1.3); g.fillStyle = "#9cc3a6"; g.fillRect(cx - u, cy - u * 1.7, 2 * u, 2 * u); return; }
+  const fw = im.width / HEDGE_FRAMES.length, k = u / HEDGE_PX;
+  g.drawImage(im, hedgeFrame(i) * fw, 0, fw, im.height, cx - fw * k / 2, cy - im.height * k / 2, fw * k, im.height * k);
+}
+// Soft shadows of the hedges and rocks on the floor (light from the upper left), drawn once per stage into a layer
+// that goes over the paint and under every sprite. One blurred shape for all of them, so joined blocks cast one shadow.
+let shadowCv = null, shadowKey = "";
+function propShadows() {
+  const key = `${stageSeq}|${cv.width}|${cv.height}`;
+  if (shadowCv && shadowKey === key) return shadowCv;
+  shadowKey = key; shadowCv = shadowCv || document.createElement("canvas");
+  shadowCv.width = cv.width; shadowCv.height = cv.height;
+  const g = shadowCv.getContext("2d"), k = cv.width / W, C = CELL * k, OFF = 4 * cv.width;
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.shadowColor = "rgba(50,60,85,.3)"; g.shadowBlur = C * .7; g.shadowOffsetX = OFF; g.fillStyle = "#000";
+  g.beginPath();
+  for (const i of hedges) { const x = (BX + (i % COLS) * CELL) * k, y = (BY + ((i / COLS) | 0) * CELL) * k; g.rect(x + C * .3 - OFF, y + C * .3, 2 * C, 2 * C); }
+  for (const i of rocks) { const x = (BX + (i % COLS + 1) * CELL) * k, y = (BY + (((i / COLS) | 0) + 2) * CELL) * k;
+    g.moveTo(x + C * .3 + C * 1.3 - OFF, y - C * .7); g.ellipse(x + C * .3 - OFF, y - C * .7, C * 1.3, C * .8, 0, 0, 7); }
+  g.fill();
+  return shadowCv;
+}
+// a rock: one 2×2-cell sprite standing on its footprint (its shadow is in propShadows)
 function drawRock(i) {
   const C = CELL, x = BX + (i % COLS + 1) * C, y = BY + (((i / COLS) | 0) + 2) * C, im = IMG.rock;
-  ctx.save(); ctx.translate(x + C * .3, y - C * .7); ctx.scale(1, .6);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, C * 1.6); g.addColorStop(0, "rgba(50,60,85,.28)"); g.addColorStop(.6, "rgba(50,60,85,.14)"); g.addColorStop(1, "rgba(50,60,85,0)");
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, C * 1.6, 0, 7); ctx.fill(); ctx.restore();
   if (im) { const w = C * ROCK_W, h = w * im.height / im.width; ctx.drawImage(im, x - w / 2, y - h + C * .12, w, h); }
   else block(x - C, y - 2 * C, 2 * C, Math.round(PR * 1.4), "#cfccd6", "#a29eae");
 }
 const ROCK_W = 2.5;                                            // rock sprite width in cells (footprint: 2)
-// one wall cell: hedge (low wall), or brick courses on the front with the brick top lifted to the wall's height
+// one brick wall cell: brick courses on the front, the brick top lifted to the wall's height
 function drawWall(i) {
-  if (wall[i] === 1) { drawHedge(i); return; }
   const C = CELL, cx = i % COLS, cy = (i / COLS) | 0, x = BX + cx * C, y = BY + cy * C, t = wall[i], lf = wallLift(t), nc = wallCourses(t), ch = lf / nc;
   const fr = IMG.wall_front, tp = IMG.wall_top;
   if (wallAt(cx, cy + 1) < t) {
@@ -2109,8 +2126,9 @@ function drawPlayer(p, ghost) {
   }
   text(p.name || (p.ai ? `${L().cpu}${p.slot + 1}` : "P" + p.id), p.x, gy + PR * .72 + 11, 11, p.c.dark, "center", 800, 90, 3);
 }
-// walls, stars, eggs, items and players are drawn back to front in one pass
+// walls, hedges, rocks, stars, eggs, items and players are drawn back to front in one pass
 function drawEntities() {
+  if (hedges.length || rocks.length) ctx.drawImage(propShadows(), 0, 0, W, H);
   for (const p of players) {
     for (const t of p.trail) {
       const a = 1 - (now - t.t) / .25;
@@ -2127,8 +2145,10 @@ function drawEntities() {
     list.push([BY + (((i / COLS) | 0) + .5) * CELL + CELL * .35, 2, [BX + (i % COLS + .5) * CELL, BY + (((i / COLS) | 0) + .5) * CELL, k]])));
   for (const p of players) list.push([p.y + PR * .2 + (p.hop ? 2000 : 0), 3, p]);
   for (const i of rocks) list.push([BY + (((i / COLS) | 0) + 2) * CELL, 4, i]);
+  for (const i of hedges) list.push([BY + (((i / COLS) | 0) + 2) * CELL, 5, i]);
   list.sort((a, b) => a[0] - b[0]);
-  const drawOne = ([, kind, o]) => kind === 0 ? drawItem(o) : kind === 1 ? drawEgg(o) : kind === 2 ? drawStar(o[0], o[1], o[2]) : kind === 4 ? drawRock(o) : drawPlayer(o);
+  const drawOne = ([, kind, o]) => kind === 0 ? drawItem(o) : kind === 1 ? drawEgg(o) : kind === 2 ? drawStar(o[0], o[1], o[2]) :
+    kind === 4 ? drawRock(o) : kind === 5 ? drawHedgeBlock(ctx, o, BX, BY, CELL) : drawPlayer(o);
   let k = 0;
   for (const i of wallCells) {                               // wallCells is sorted by row
     const base = BY + (((i / COLS) | 0) + 1) * CELL;
@@ -2345,7 +2365,7 @@ window.PB = {
   get half() { return half; }, get locked() { return locked; }, get hard() { return hard; }, get lockTile() { return lockTile; },
   get lines() { return lines; }, get eggs() { return eggs; },
   get board() { return { COLS, ROWS, CELL, BX, BY, BW, BH, PLAY, TOTAL, PR, stage: stageName }; },
-  get wall() { return wall; }, get rocks() { return rocks; }, get stageFix() { return stageFix; }, hiddenCell, buildStage,
+  get wall() { return wall; }, get rocks() { return rocks; }, get hedges() { return hedges; }, hedgeFrame: i => HEDGE_FRAMES[hedgeFrame(i)], get stageFix() { return stageFix; }, hiddenCell, buildStage,
   ui(name) { const h = hits.find(h => h.name === name); return h ? [h.x + h.w / 2, h.y + h.h / 2] : null; },
   full, paintCell, paintHalf, checkEnclose, spawnItem, spawnInk, useSkill, checkLines,
   // fast-forward the simulation (used by the automated matchup tests)
