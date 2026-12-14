@@ -1,11 +1,12 @@
 """Render the board props (Kenney "Platformer Kit", CC0) to PNG textures with three.js in headless Chrome.
-usage: python render_props.py "<Platformer Kit>/Models/GLB format" <out_dir>
+usage: python render_props.py "<Platformer Kit>/Models/GLB format" <out_dir> [name ...]
+(give names to re-render only those entries, so unrelated textures do not change)
 top  = orthographic view straight down (floor / wall-top textures)
 front = orthographic view from the front (front faces of the slab and the walls)
-iso  = the board camera (lock / star markers)"""
+iso  = the board camera (lock / star markers, rocks)"""
 import base64, pathlib, sys
 from playwright.sync_api import sync_playwright
-GLB = pathlib.Path(sys.argv[1]); OUT = pathlib.Path(sys.argv[2]); OUT.mkdir(exist_ok=True)
+GLB = pathlib.Path(sys.argv[1]); OUT = pathlib.Path(sys.argv[2]); OUT.mkdir(exist_ok=True); ONLY = set(sys.argv[3:])
 PAGE = """<!doctype html><html><body style="margin:0;background:transparent">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
 "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -49,6 +50,11 @@ SPECS = {
   "planks_top":  ("platform", dict(pitch=90, px=256, w=1.0, h=1.0)),
   "lock_iso":    ("lock", dict(yaw=-24, pitch=30, px=640, w=0.5, h=0.5)),
   "star_iso":    ("star", dict(yaw=-20, pitch=24, px=640, w=0.5, h=0.5)),
+  # low wall = hedge: the whole hedge (1 x 0.4 x 0.3) from above and from the front; the game slices it per cell
+  "hedge_top":   ("hedge", dict(pitch=90, px=512, w=1.0, h=0.3)),
+  "hedge_front": ("hedge", dict(pitch=0, px=512, w=1.0, h=0.4)),
+  # rock pile (0.65 x 0.4 x 0.66) seen by the board camera; one rock = 2x2 cells
+  "rocks_iso":   ("rocks", dict(yaw=-18, pitch=38, px=640, w=1.0, h=1.0)),
 }
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
@@ -58,6 +64,7 @@ with sync_playwright() as p:
     pg.route("**/Textures/*", lambda r: r.fulfill(body=next(GLB.rglob(r.request.url.split("/")[-1])).read_bytes(), content_type="image/png", headers={"Access-Control-Allow-Origin": "*"}))
     pg.goto("https://local.test/"); pg.wait_for_function("window.ready === true", timeout=60000)
     for name, (model, o) in SPECS.items():
+        if ONLY and name not in ONLY: continue
         r = pg.evaluate("([b,base,o]) => window.renderModel(b,base,o)", [base64.b64encode((GLB / f"{model}.glb").read_bytes()).decode(), "https://local.test/", o])
         (OUT / f"{name}.png").write_bytes(base64.b64decode(r["url"].split(",")[1]))
         print(name, [round(x, 2) for x in r["size"]])
