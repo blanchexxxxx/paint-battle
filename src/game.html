@@ -1334,11 +1334,11 @@ function updatePlayers(dt) {
 
 // ---------------------------------------------------------------- draw helpers
 const font = (size, weight = 700) => `${weight} ${size}px ${FONTS[settings.lang]}`;
-function rr(x, y, w, h, r) {
+function rr(x, y, w, h, r, c = ctx) {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
 }
 // text with optional max width (shrinks to fit) and optional white outline
 function text(s, x, y, size, color, align = "center", weight = 700, maxW = 0, outline = 0) {
@@ -1827,22 +1827,21 @@ function inkDots(x, y, s) {                                   // wet, glossy dro
   ctx.beginPath(); ctx.arc(x + s * .27, y + s * .32, s * .035, 0, 7); ctx.arc(x + s * .66, y + s * .6, s * .028, 0, 7); ctx.fill();
 }
 // the water the board floats on (and that shows through the holes of lake / cross / random): the Map Pack water
-// tile, repeated and drifting slowly; only the soft darkening towards the bottom is drawn in code
-let seaPat = null;
+// tile, repeated; it never changes during a match, so floorLayer() draws it once into its off-screen layer
+// (a drifting pattern repainted every frame cost most of the frame time)
 const SEA_TILE = 48;                                           // logical px per water tile
-function drawSea() {
+function drawSea(g) {
   const x = 6, y = AREA.y - 8, w = W - 12, h = H - y - 2;
-  ctx.save(); rr(x, y, w, h, 18); ctx.clip();
+  g.save(); rr(x, y, w, h, 18, g); g.clip();
   if (IMG.water) {
-    seaPat = seaPat || ctx.createPattern(IMG.water, "repeat");
-    const k = SEA_TILE / IMG.water.width, ox = (now * 3) % SEA_TILE, oy = (now * 1.2) % SEA_TILE;
-    seaPat.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
-    ctx.fillStyle = seaPat;
-  } else ctx.fillStyle = COL.sea;
-  ctx.fillRect(x, y, w, h);
-  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(255,255,255,.12)"); g.addColorStop(1, "rgba(70,110,140,.10)");
-  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-  ctx.restore();
+    const pat = g.createPattern(IMG.water, "repeat"), k = SEA_TILE / IMG.water.width;
+    pat.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
+    g.fillStyle = pat;
+  } else g.fillStyle = COL.sea;
+  g.fillRect(x, y, w, h);
+  const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, "rgba(255,255,255,.12)"); gr.addColorStop(1, "rgba(70,110,140,.10)");
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  g.restore();
 }
 // a raised block: front face (bottom `lf` px of the footprint) + top face shifted up by `lf`
 function block(x, y, sz, lf, top, side) {
@@ -1859,13 +1858,14 @@ function floorTile(g, cx, cy, x, y, s, key = "floor_top") {
 // The slab and the floor tiles never change during a match, so they are drawn once into an off-screen layer.
 let floorCv = null, floorKey = "";
 function floorLayer() {
-  const key = `${stageSeq}|${cv.width}|${cv.height}|${!!IMG.floor_top}|${!!IMG.floor_front}|${!!IMG.tile_planks}`;
+  const key = `${stageSeq}|${cv.width}|${cv.height}|${!!IMG.floor_top}|${!!IMG.floor_front}|${!!IMG.tile_planks}|${!!IMG.water}`;
   if (floorCv && floorKey === key) return floorCv;
   floorKey = key;
   floorCv = floorCv || document.createElement("canvas");
   floorCv.width = cv.width; floorCv.height = cv.height;
   const g = floorCv.getContext("2d"), k = cv.width / W, C = CELL, D = slabDepth(), fr = IMG.floor_front;
   g.setTransform(k, 0, 0, k, 0, 0);
+  drawSea(g);
   // the slab under the floor: front faces, and its shadow on the water
   for (let i = 0; i < TOTAL; i++) {
     const cx = i % COLS, cy = (i / COLS) | 0, x = BX + cx * C, y = BY + cy * C;
@@ -1922,7 +1922,6 @@ function tileAtlas(top) {
   return tileCv;
 }
 function drawBoard() {
-  drawSea();
   ctx.drawImage(floorLayer(), 0, 0, W, H);
   const L1 = liftPaint(), C = CELL;
   const top = [null, ...players.map(p => p.c.paint)], side = [null, ...players.map(p => p.c.side)];
