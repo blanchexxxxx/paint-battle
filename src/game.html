@@ -781,6 +781,7 @@ function paintCell(cx, cy, owner, o = {}) {
   }
   const ch = setHalf(2 * i, owner) | setHalf(2 * i + 1, owner);
   if (!ch) return false;
+  if (hard[i]) { hardHits[i] = 0; hardBy[i] = 0; }      // new owner (also via force: enclosure, bonus band): a rival's half-done coat is void
   paintT[i] = now + (o.delay || 0);
   if (owner >= 1 && owner <= 4) {
     if (lockTile[i] && !locked[i]) {
@@ -895,7 +896,7 @@ function spawnInk() {
   blob(cx, cy, r, (x, y) => {
     const i = y * COLS + x;
     if (half[2 * i] === VOID || locked[i]) return;
-    setHalf(2 * i, INK); setHalf(2 * i + 1, INK); paintT[i] = now + Math.hypot(x + .5 - cx, y + .5 - cy) * .05; hardHits[i] = 0;
+    setHalf(2 * i, INK); setHalf(2 * i + 1, INK); paintT[i] = now + Math.hypot(x + .5 - cx, y + .5 - cy) * .05; hardHits[i] = 0; hardBy[i] = 0;
   });
   const px = BX + cx * CELL, py = BY + cy * CELL;
   burst(px, py, COL.inkDot, 26, 240);

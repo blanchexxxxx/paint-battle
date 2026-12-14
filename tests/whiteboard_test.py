@@ -523,14 +523,27 @@ with sync_playwright() as p:
     ev("(()=>{WB.clear(15,20,25,28); PB.hard[WB.idx(21,24)]=1; WB.place(0,20,24); const q=PB.players[0]; q.ch='panda'; q.cd=0; PB.useSkill(q);})()")
     r = ev("[PB.full(WB.idx(21,24)), PB.locked[WB.idx(21,24)]]")
     check("[R10 木地板] 熊猫的技能放一次也只算一遍 (不能一次涂上木地板并锁定)", r[0] != 1 and r[1] == 0, r, bug="B1")
-    # known bug B2: a forced repaint (enclosure) leaves the old painter's half-done coat on the tile
+    # (was B2) a forced repaint (enclosure) must void the old painter's half-done coat on the tile
     r = ev("""(()=>{ WB.clear(28,20,38,28); const i=WB.idx(33,24); PB.hard[i]=1; const o={hit:true,quiet:true};
         PB.paintCell(33,24,2,o);                               // P2: first coat on the empty tile
         for(let x=31;x<=35;x++){PB.paintCell(x,22,1);PB.paintCell(x,26,1);} for(let y=22;y<=26;y++){PB.paintCell(31,y,1);PB.paintCell(35,y,1);}
         PB.checkEnclose(1); const cap=PB.full(i);              // P1 encloses the area: the tile becomes P1's
         const one=PB.paintCell(33,24,2,o); return [cap, one, PB.full(i)]; })()""")
-    check("[R10 木地板] 圈地占下木地板后，对手之前的一遍作废 (仍要两遍)", r[0] == 1 and r == [1, False, 1], r, bug="B2")
+    check("[R10 木地板] 圈地占下木地板后，对手之前的一遍作废 (仍要两遍)", r == [1, False, 1], r)
     inv("木地板")
+    # the same through a bonus band: a wooden tile next to a line, coated once by P2, is painted P1 by P1's band
+    fresh("meadow"); ev("WB.parkAway()")
+    r = ev("""(()=>{ const b=PB.board, L=PB.lines[0].cells; let t=null;
+        for(const i of L){ for(const [dx,dy] of [[0,1],[1,0],[0,-1],[-1,0]]){ const x=i%b.COLS+dx,y=((i/b.COLS)|0)+dy,j=y*b.COLS+x;
+          if(x<0||y<0||x>=b.COLS||y>=b.ROWS||L.includes(j)||PB.half[2*j]===255||PB.lockTile[j]||PB.locked[j])continue;
+          if(PB.lines.some(l=>l!==PB.lines[0]&&l.cells.includes(j)))continue; t=[x,y]; break; } if(t) break; }
+        const [x,y]=t, j=WB.idx(x,y), o={hit:true,quiet:true}; PB.paintCell(x,y,0,{force:true}); PB.hard[j]=1;
+        const first=PB.paintCell(x,y,2,o);                     // P2: first coat
+        for(const i of L) PB.paintCell(i%b.COLS,(i/b.COLS)|0,1); PB.step(1);   // P1 finishes the line -> band paints the tile P1
+        const band=PB.full(j), one=PB.paintCell(x,y,2,o), after=PB.full(j), two=PB.paintCell(x,y,2,o);
+        return [first, band, one, after, two, PB.full(j)]; })()""")
+    check("[R10 木地板] 奖励带占下木地板后，对手之前的一遍作废 (一遍不变色，两遍才抢到)", r == [False, 1, False, 1, True, 2], r)
+    inv("木地板 / 奖励带")
 
     # =============================================================== R11 half cells
     fresh("meadow", chars=("pig", "elephant"))
