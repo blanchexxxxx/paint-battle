@@ -521,8 +521,9 @@ with sync_playwright() as p:
     ev("WB.clear(4,20,14,28); PB.hard[WB.idx(9,25)]=1; PB.hard[WB.idx(11,26)]=1; WB.place(0,9,24); PB.items.length=0; PB.spawnItem('bomb',9,24); PB.step(1)")
     r = ev("[PB.full(WB.idx(11,26)), PB.full(WB.idx(9,25)), WB.owned(4,20,14,28,1).length]")
     check("[R10 木地板] 炸弹边缘上的木地板炸一次只算一遍", r[0] != 1, r)
-    # known bug B3: a hard cell inside a stamp is surrounded by the stamp, so checkEnclose captures it (force) the same frame
-    check("[R10 木地板] 炸弹中间的木地板炸一次也只算一遍 (不被同一帧的圈地直接占下)", r[1] != 1, r, bug="B3")
+    # (was B3) a hard cell inside a stamp is surrounded by the stamp, so checkEnclose captures it (force) the same frame.
+    # Rule, not a bug: the project owner decided to keep it (prompt #23) - an enclosure takes a wooden tile in one go.
+    check("[R10 木地板] 圈地会一次占下被围住的木地板 (炸弹中间的木地板同一帧被圈下；项目主人 prompt #23 的决定)", r[1] == 1, r)
     # (was B4) consecutive 3x3 brush stamps overlap, so one walk past a hard cell used to give it 2-3 coats
     ev("WB.clear(2,1,16,8); PB.hard[WB.idx(7,3)]=1; WB.place(0,3,4); PB.items.length=0; PB.spawnItem('brush',3,4); PB.step(1)")
     held("KeyD", "WB.move(0,40)")
