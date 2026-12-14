@@ -1,6 +1,6 @@
 # 交接文档 · 涂地大作战（paint-battle）
 
-> 最后更新：2026-12-14 · 当前版本：v5（commit `76f33e2` 之后） · 状态：维护中
+> 最后更新：2026-12-14（加白板要求测试 `tests/whiteboard_test.py`） · 当前版本：v5（commit `76f33e2` 之后） · 状态：维护中
 > 给接手这个项目的人或 AI 助手：先读完这一页，再改代码。
 > **怎么干活**（worktree、派 subagent、方案评审台、PR 流程、验收）以 [CLAUDE.md](CLAUDE.md) 为准，自 prompt #22 起严格执行。
 
@@ -76,12 +76,24 @@ README.md / README.ja.md / README.en.md   ← 三语说明，顶部有切换按�
 python build.py
 python tests/e2e_test.py out - chrome                 # 75 项功能测试，约 2 分钟（换成 msedge 就测 Edge）
 python tests/e2e_test.py out https://blanchexxxxx.github.io/paint-battle/ chrome   # 测线上版
+python tests/whiteboard_test.py out - chrome          # 白板 11 条要求 + counts 不变量，163 项 + 4 项 KNOWN-FAIL，约 2 分钟
 python tests/matchup_test.py out                     # 8 个角色两两对战 + 4 人局，344 项，约 10 分钟
 python tests/perf_test.py                            # 每帧耗时，会打开一个浏览器窗口
 python tools/docs_screenshots.py                     # 重新生成 README 截图（之后用 PIL 量化到 256 色压缩体积）
 ```
 
 v5 最后一次测试结果：功能测试 75/75（Chrome、Edge、线上版）；对战测试 344/344。
+
+**白板测试 `whiteboard_test.py`**（2026-12-14 加入）：每条白板要求（道具、灰色墨渍、第 3/4 个电脑、速度道具、随机尺寸、关卡、奖励线、锁定格、角色技能、木地板、半格）各有若干行为断言，外加全局不变量：`counts` 各项之和 = 半格总数、且与 `half` 数组实际统计一致、锁定格的颜色永远等于锁定者。不变量在每节之后查一次，并在两局 4 个 CPU 打满 60 秒的对局里**每一帧**都查。
+- 输出：每项 `PASS` / `FAIL` / `KNOWN-FAIL`，最后一行 `N/M passed, K KNOWN-FAIL`；有 FAIL 时退出码为 1。`KNOWN-FAIL` 是已确认、还没修的 bug（编号 B1～B4，见第 7 节），修好后该项会打印 `PASS ... [Bx no longer reproduces]`，届时把 `bug="Bx"` 标记删掉。
+- 当前结果：163/163 passed，4 KNOWN-FAIL（Chrome）。
+- 不断言墙、岩石、水面的外观和石阵/随机关卡的墙布局（那部分在重做），只断言尺寸、连通性和出生点。
+- **踩坑**：
+  - 测试一加载页面就把 `window.requestAnimationFrame` 换成空函数，真实时间的主循环停掉，游戏只随 `PB.step()` 前进。否则两次 `evaluate` 之间主循环会自己跑，墨渍、道具在随机时刻出现，测试会偶发失败。
+  - 游戏里已经有全局 `const T`（三语文本表），测试往页面里注入的辅助对象如果叫 `window.T` 会被它遮住，所以叫 `window.WB`。
+  - 倒计时要逐帧 `PB.step(1)` 走到 `state === "play"` 那一帧为止，用固定帧数会多走几帧，墨渍（开局第 3 秒）和道具（第 8 秒）的时间点就对不上。
+  - 让 CPU 自由跑一段之后再测道具效果，要先把所有人的 `frozenT` / `slowT` 清零：CPU 途中可能捡到冰冻或减速道具，把人类玩家也冻住（曾因此偶发失败）。
+  - 往木地板格上 `paintCell` 不带 `hit` 会被拒绝。测试里“把某格锁给某人”的辅助函数要先清掉该格的 `hard`，否则随机木地板落在那里时会静默失败。
 
 ## 5. 美术素材与再生成方法
 
@@ -131,5 +143,10 @@ python build.py
 - **背景音乐**：目前是程序生成的。主人在 #5 说先不管；如果以后要换，必须用开源音乐并署名。
 - **平衡**（v5 对战测试，每个角色打 14 局的胜场）：猪 7、象 6、兔 7、鸡 7、企鹅 7、熊猫 8、猫 7、白熊 7，基本均衡。数据来自电脑对电脑，带随机性。
 - **测试波动**：`e2e_test.py` 偶尔会因为随机墨渍落在测试区域而失败一项，已改成更稳的写法；如果仍偶发，重跑一次即可判断。
+- **木地板（要涂两遍）的已知 bug**，`whiteboard_test.py` 里标成 KNOWN-FAIL，修法在评审中、等主人拍板：
+  - B1：熊猫技能的十字 5 格用 `force: true` 再涂一次，放一次技能就能涂上木地板并锁定（`useSkill` 的 panda 分支）。
+  - B2：木地板被圈地、奖励带、熊猫技能这些 `force` 涂法换了主人后，对手之前涂的那一遍没清零，对手再进一次就能抢到（`paintCell` 只在 hit 分支里清 `hardHits`）。
+  - B3：盖章类效果（炸弹、小猪、白熊、熊猫等）中间的木地板被章的颜色四面围住，同一帧的圈地用 `force` 直接占下，等于一次涂满。
+  - B4：刷子道具每进一格就盖一次 3x3，相邻两次盖章重叠，走过一遍时旁边的木地板会被算 2～3 遍。
 - **README 的 `docs/` 截图**要在每次改画面后重新生成。
 - **本机的 Claude Code 记忆**（如“用中文回复”“自动批准工具调用”）不会跟着仓库走，换平台后要重新告诉新的助手。
