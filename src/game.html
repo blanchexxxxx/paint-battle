@@ -2362,12 +2362,20 @@ function render() {
 }
 
 // ---------------------------------------------------------------- loop
+// One displayed frame of simulation. A long frame (below 40 fps) is split into n equal steps of at most 1/40 s:
+// otherwise at 10 fps an elephant dash (25 cells/s) moves 2.5 cells per update and paints a broken stripe, knock-backs
+// fly about 30% further, a dash can pass through a rival and a player can skim past an item. At 40 fps and up n = 1,
+// exactly the old single step. dt is capped at 0.1 s below, so n is at most 4.
+// The real loop and PB.step() both go through here, so the fast-forwarded tests run what a slow machine runs.
+function advance(dt) {
+  const n = Math.max(1, Math.ceil(dt * 40 - 1e-6)), h = dt / n;
+  for (let k = 0; k < n; k++) { now += h; update(h); }
+}
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (t - last) / 1000); last = t;
-  now += dt;
-  update(dt); render();
+  advance(dt); render();
 }
 requestAnimationFrame(frame);
 
@@ -2381,8 +2389,8 @@ window.PB = {
   get wall() { return wall; }, get rocks() { return rocks; }, get hedges() { return hedges; }, hedgeFrame: i => HEDGE_FRAMES[hedgeFrame(i)], get stageFix() { return stageFix; }, hiddenCell, buildStage, resetGame,
   ui(name) { const h = hits.find(h => h.name === name); return h ? [h.x + h.w / 2, h.y + h.h / 2] : null; },
   full, paintCell, paintHalf, checkEnclose, spawnItem, spawnInk, useSkill, checkLines,
-  // fast-forward the simulation (used by the automated matchup tests)
-  step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { now += dt; update(dt); } render(); },
+  // fast-forward n frames of length dt, through the same advance() as the real loop (dt > 1/40 is split), render once
+  step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) advance(dt); render(); },
   get winner() { return winner; }, ranking: () => ranking().map(p => p.id),
   get now() { return now; }, get goT() { return goT; },
   get particles() { return particles; }, get muted() { return muted; }, get music() { return musicTrack; },
