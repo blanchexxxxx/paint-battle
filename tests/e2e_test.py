@@ -194,10 +194,59 @@ with sync_playwright() as p:
     kb.press("Escape")
     kb.press("Space"); pg.wait_for_timeout(100); start_match(stage_idx=4)
     kb.press("KeyW"); kb.press("ArrowUp"); ev("PB.step(60)"); ev("PB.step(200)")
-    w = ev("(()=>{const w=PB.wall;let lo=0,hi=0;for(const v of w){if(v===1)lo++;if(v===2)hi++;}return [lo,hi]})()")
-    check("stones: low and high walls", w[0] > 0 and w[1] > 0, w)
+    w = ev("(()=>{const w=PB.wall;let lo=0,hi=0,rk=0;for(const v of w){if(v===1)lo++;if(v===2)hi++;if(v===3)rk++;}return [lo,hi,rk,PB.rocks.length,PB.hedges.length]})()")
+    check("stones: 12 hedge blocks (low) and 12 rocks (high), fixed design", w == [48, 0, 48, 12, 12], w)
+    sym = ev("(()=>{const b=PB.board,w=PB.wall;for(let y=0;y<b.ROWS;y++)for(let x=0;x<b.COLS;x++){const v=w[y*b.COLS+x];if(v!==w[y*b.COLS+b.COLS-1-x]||v!==w[(b.ROWS-1-y)*b.COLS+x])return false;}return true})()")
+    check("stones: mirrored into all four quarters", sym)
+    rhop = """(cx,cy)=>{ const b=PB.board, P=PB.players[0]; P.ch='rabbit';
+        P.x=b.BX+(cx+.5)*b.CELL; P.y=b.BY+(cy+.5)*b.CELL; P.mdx=1; P.mdy=0; P.cd=0; P.frozenT=0; P.hop=null; PB.useSkill(P); PB.step(40);
+        return Math.floor((P.x-b.BX)/b.CELL); }"""
+    x_hedge = ev(f"({rhop})(6,8)"); x_rock = ev(f"({rhop})(10,14)")
+    check("rabbit hops over a hedge", x_hedge >= 10, x_hedge); check("a rock stops the hop", x_rock == 13, x_rock)
     h = ev("(()=>{const b=PB.board,h=PB.hard;let odd=0,n=0;for(let y=0;y<b.ROWS;y+=2)for(let x=0;x<b.COLS;x+=2){const q=[h[y*b.COLS+x],h[y*b.COLS+x+1],h[(y+1)*b.COLS+x],h[(y+1)*b.COLS+x+1]].filter(v=>v===1).length; if(q===4)n++; else if(q) odd++;}return [n,odd]})()")
     check("hard floor comes in whole 2x2 tiles", h[0] > 0 and h[1] == 0, h)
+    kb.press("Escape")
+    # ---------- every blocked cell has a look (water or a drawn wall), rocks are whole 2x2 pictures, floor is connected
+    LOOK = """(key)=>{ PB.buildStage(key); const b=PB.board, C=b.COLS, R=b.ROWS, N=b.TOTAL, h=PB.half, w=PB.wall, V=255, bad=[];
+        const blocked=i=>h[2*i]===V, cover=new Uint8Array(N);
+        for(const r of PB.rocks){ const x=r%C, y=(r/C)|0; if(x%2||y%2) bad.push('rock off the 2x2 grid '+x+','+y);
+          for(const [dx,dy] of [[0,0],[1,0],[0,1],[1,1]]){ const i=(y+dy)*C+x+dx;
+            if(x+dx>=C||y+dy>=R||w[i]!==3||!blocked(i)) bad.push('rock '+x+','+y+' is not whole'); else cover[i]++; } }
+        const hset=new Set(PB.hedges);                       // hedges: whole 2x2 blocks, straight runs or L corners
+        for(const r of PB.hedges){ const x=r%C, y=(r/C)|0; if(x%2||y%2) bad.push('hedge off the 2x2 grid '+x+','+y);
+          for(const [dx,dy] of [[0,0],[1,0],[0,1],[1,1]]){ const i=(y+dy)*C+x+dx;
+            if(x+dx>=C||y+dy>=R||w[i]!==1||!blocked(i)) bad.push('hedge '+x+','+y+' is not whole'); else cover[i]++; }
+          const nh=(x>=2&&hset.has(r-2))+(hset.has(r+2)&&x+2<C), nv=hset.has(r-2*C)+hset.has(r+2*C);
+          if(nh&&nv&&(nh>1||nv>1)) bad.push('hedge junction without a picture '+x+','+y); }
+        let water=0, hedge=0, brick=0;
+        for(let i=0;i<N;i++){ if(!blocked(i)){ if(w[i]) bad.push('wall look on a floor cell '+i); continue; }
+          if((w[i]===3||w[i]===1)&&cover[i]!==1) bad.push('hedge/rock cell without its picture '+i); if(w[i]>3) bad.push('unknown wall '+w[i]);
+          if(!w[i]) water++; if(w[i]===1) hedge++; if(w[i]===2) brick++; }
+        const seen=new Uint8Array(N), small=[];             // water: no stray puddles (each pool >= 6 cells)
+        for(let s=0;s<N;s++){ if(seen[s]||!blocked(s)||w[s]) continue; let n=0; const st=[s]; seen[s]=1;
+          while(st.length){ const i=st.pop(), x=i%C; n++; for(const j of [x>0?i-1:-1, x<C-1?i+1:-1, i-C, i+C])
+            if(j>=0&&j<N&&!seen[j]&&blocked(j)&&!w[j]){ seen[j]=1; st.push(j); } }
+          if(n<6) small.push(n); }
+        if(small.length) bad.push('stray water '+small.join('/'));
+        let first=-1, floor=0; for(let i=0;i<N;i++) if(!blocked(i)){ floor++; if(first<0) first=i; }
+        const vis=new Uint8Array(N), st=[first]; vis[first]=1; let reach=0;
+        while(st.length){ const i=st.pop(), x=i%C; reach++; for(const j of [x>0?i-1:-1, x<C-1?i+1:-1, i-C, i+C])
+          if(j>=0&&j<N&&!vis[j]&&!blocked(j)){ vis[j]=1; st.push(j); } }
+        if(reach!==floor||floor!==b.PLAY) bad.push('floor not connected '+reach+'/'+floor+'/'+b.PLAY);
+        const sol=(x,y)=>x<0||y<0||x>=C||y>=R||blocked(y*C+x);
+        for(let i=0;i<N;i++){ const x=i%C,y=(i/C)|0; if(!blocked(i)&&((sol(x-1,y)&&sol(x+1,y))||(sol(x,y-1)&&sol(x,y+1)))) { bad.push('1-cell slot '+x+','+y); break; } }
+        return {bad:bad.slice(0,4), water, hedge, brick, rocks:PB.rocks.length, hedges:PB.hedges.length, fix:PB.stageFix}; }"""
+    kb.press("Escape"); pg.wait_for_timeout(100); kb.press("Space"); pg.wait_for_timeout(150)
+    for st in ["meadow", "lake", "cross", "stones", "mini", "corridor"]:
+        r = ev(f"({LOOK})('{st}')")
+        ok = not r["bad"] and (r["water"] > 0) == (st in ("lake", "cross"))
+        check(f"stage {st}: every blocked cell has a look, hedges and rocks whole, floor connected", ok, r)
+    runs = [ev(f"({LOOK})('random')") for _ in range(60)]
+    badruns = [r for r in runs if r["bad"]]
+    check("random x60: every blocked cell has a look, hedges and rocks whole, floor connected", not badruns, badruns[:2])
+    tot = [sum(r[k] > 0 for r in runs) for k in ("hedge", "brick", "rocks", "water")]
+    check("random x60: hedges, brick walls, rocks and ponds all show up", tot[0] > 40 and tot[1] > 10 and tot[2] > 40 and tot[3] > 10,
+          f"layouts with hedge/brick/rock/pond = {tot}, max re-rolls = {max(r['fix']['tries'] for r in runs)}")
     kb.press("Escape")
     # ---------- vs CPU with 4 players: ranking
     kb.press("ArrowDown"); kb.press("Enter"); pg.wait_for_timeout(150)

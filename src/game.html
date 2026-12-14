@@ -379,7 +379,11 @@ setInterval(musicTick, 25);
 let COLS = 40, ROWS = 30, CELL = 20, TOTAL = 1200, BX = 16, BY = 84, BW = 800, BH = 600, PR = 15, SK = 1, PLAY = 1200;
 let half = new Uint8Array(TOTAL * 2), paintT = new Float32Array(TOTAL), locked = new Uint8Array(TOTAL), lockTile = new Uint8Array(TOTAL);
 let hard = new Uint8Array(TOTAL), hardBy = new Uint8Array(TOTAL), hardHits = new Uint8Array(TOTAL);
-let wall = new Uint8Array(TOTAL), wallCells = [];   // 0 none, 1 low wall, 2 high wall (walls are VOID cells with a look)
+// Walls are VOID cells with a look: 0 none (a VOID cell without a wall is water), 1 low wall = hedge, 2 high wall = bricks,
+// 3 rock. Hedges and rocks are 2×2-cell sprites on the even grid: `hedges` / `rocks` hold the top-left cell of each
+// block (`hedgeSet` = the same as a Set). Brick cells (`wallCells`) are drawn per cell. High walls and rocks stop the hop.
+let wall = new Uint8Array(TOTAL), wallCells = [], rocks = [], hedges = [], hedgeSet = new Set(), stageFix = { patched: 0, pruned: 0, tries: 0 };
+const tall = v => v >= 2;
 let counts = new Array(10).fill(0);                 // in half-cells; index 0 = empty, 1..4 players, 9 ink
 let stageKey = "meadow", stageName = "meadow", stageSeq = 0;
 let lines = [], lineWait = [], eggs = [];
@@ -395,6 +399,7 @@ function setBoard(cols, rows) {
   PR = clamp(Math.round(CELL * .75), 11, 17); SK = Math.sqrt(CELL / 20);
   half = new Uint8Array(TOTAL * 2); paintT = new Float32Array(TOTAL); locked = new Uint8Array(TOTAL); lockTile = new Uint8Array(TOTAL);
   hard = new Uint8Array(TOTAL); hardBy = new Uint8Array(TOTAL); hardHits = new Uint8Array(TOTAL);
+  wall = new Uint8Array(TOTAL); wallCells = []; rocks = []; hedges = [];
 }
 function blob(cx, cy, r, fn) {
   for (let y = Math.floor(cy - r); y <= cy + r; y++)
@@ -405,6 +410,15 @@ function buildStage(key) {
   stageKey = key; stageSeq++;
   if (key === "random") key = "wild";
   stageName = key;
+  let t = 0;
+  while (!tryStage(key, t >= 40)) t++;                         // wild: re-roll a layout that would need patching
+  stageFix.tries = t + 1;
+  for (let i = 0; i < TOTAL; i++) if (wall[i] === 2) wallCells.push(i);
+  hedgeSet = new Set(hedges);
+}
+// Builds one layout. Returns false (wild only) when the clean-up below would touch a rock or wall off a pocket next
+// to a wall: either would leave cells that block movement without a look of their own.
+function tryStage(key, lastTry) {
   let voids = null;
   if (key === "meadow") setBoard(40, 30);
   else if (key === "lake") {
@@ -417,28 +431,49 @@ function buildStage(key) {
     setBoard(48, 22);
     voids = (x, y) => x > 3 && x < 44 && (x % 10 === 5 || x % 10 === 6) && ((Math.floor(x / 10) % 2 === 0) ? y < 13 : y >= 9);
   } else if (key === "stones") setBoard(44, 32);
-  else {                                                         // wild: random size + random holes
+  else {                                                         // wild: random size
     const cols = 24 + rnd(23), rows = clamp(Math.round(cols * (.55 + Math.random() * .25)), 16, 34);
     setBoard(cols, rows);
   }
-  for (let i = 0; i < TOTAL; i++) if (voids && voids(i % COLS, (i / COLS) | 0)) half[2 * i] = half[2 * i + 1] = VOID;
-  if (key === "stones" || key === "wild") {
-    const n = key === "stones" ? 10 : rnd(7);
-    for (let k = 0; k < n; k++) {
-      const r = key === "stones" ? 1 + Math.random() * .9 : 1.5 + Math.random() * 2.5;
-      blob(3 + Math.random() * (COLS - 6), 3 + Math.random() * (ROWS - 6), r, (x, y) => { half[2 * (y * COLS + x)] = half[2 * (y * COLS + x) + 1] = VOID; });
+  const setVoid = i => { half[2 * i] = half[2 * i + 1] = VOID; };
+  for (let i = 0; i < TOTAL; i++) if (voids && voids(i % COLS, (i / COLS) | 0)) { setVoid(i); if (key === "corridor") wall[i] = 2; }
+  const put = (x, y, w, h, kind) => {
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) { setVoid(yy * COLS + xx); wall[yy * COLS + xx] = kind; }
+    if (kind === 3) rocks.push(y * COLS + x);
+    if (kind === 1) for (let yy = y; yy < y + h; yy += 2) for (let xx = x; xx < x + w; xx += 2) hedges.push(yy * COLS + xx);
+  };
+  if (key === "stones") {
+    // fixed design, mirrored into all four quarters: an L-shaped hedge (three 2×2 blocks) and three rocks per quarter
+    const mirror = (x, y, kind) => { for (const [a, b] of [[x, y], [COLS - 2 - x, y], [x, ROWS - 2 - y], [COLS - 2 - x, ROWS - 2 - y]]) put(a, b, 2, 2, kind); };
+    for (const [x, y] of [[8, 6], [10, 6], [8, 8]]) mirror(x, y, 1);
+    for (const [x, y] of [[18, 10], [14, 14], [20, 6]]) mirror(x, y, 3);
+  } else if (key === "wild") {
+    // ponds keep their natural round shape; hedges, brick walls and rocks are straight, 2 cells thick and sit on the
+    // 2×2 floor-tile grid, each with a 2-cell gap to the edge and to everything else
+    const ponds = rnd(3);
+    for (let k = 0; k < ponds; k++) blob(4 + Math.random() * (COLS - 8), 4 + Math.random() * (ROWS - 8), 1.8 + Math.random() * 1.8, (x, y) => setVoid(y * COLS + x));
+    const free = (x, y, w, h) => {
+      if (x < 2 || y < 2 || x + w > COLS - 2 || y + h > ROWS - 2) return false;
+      for (let yy = y - 2; yy < y + h + 2; yy++) for (let xx = x - 2; xx < x + w + 2; xx++) if (half[2 * (yy * COLS + xx)] === VOID) return false;
+      return true;
+    };
+    const area = COLS * ROWS / 900;                              // 1 ≈ a 40×22 board
+    const plan = [[1, 1 + rnd(2) + Math.round(area)], [2, rnd(2) + (area > 1 ? 1 : 0)], [3, 1 + rnd(2) + Math.round(area)]];
+    for (const [kind, n] of plan) for (let k = 0, tries = 0; k < n && tries < 80; tries++) {
+      const len = kind === 3 ? 2 : 4 + 2 * rnd(kind === 1 ? 3 : 2), horiz = Math.random() < .5;
+      const w = horiz ? len : 2, h = horiz ? 2 : len, x = 2 * rnd(COLS >> 1), y = 2 * rnd(ROWS >> 1);
+      if (free(x, y, w, h)) { put(x, y, w, h, kind); k++; }
     }
   }
   // players are ~1.5 cells wide: fill in 1-cell-wide slots so every remaining floor cell is reachable
   const solid = (x, y) => x < 0 || y < 0 || x >= COLS || y >= ROWS || half[2 * (y * COLS + x)] === VOID;
+  const patched = [];
   for (let changed = true; changed;) {
     changed = false;
     for (let i = 0; i < TOTAL; i++) {
       const x = i % COLS, y = (i / COLS) | 0;
       if (half[2 * i] === VOID) continue;
-      if ((solid(x - 1, y) && solid(x + 1, y)) || (solid(x, y - 1) && solid(x, y + 1))) {
-        half[2 * i] = half[2 * i + 1] = VOID; changed = true;
-      }
+      if ((solid(x - 1, y) && solid(x + 1, y)) || (solid(x, y - 1) && solid(x, y + 1))) { setVoid(i); patched.push(i); changed = true; }
     }
   }
   // keep only the largest connected playable area (no unreachable pockets)
@@ -455,29 +490,31 @@ function buildStage(key) {
     if (n > bestN) { bestN = n; best = id; }
     id++;
   }
+  const pruned = [];
+  for (let i = 0; i < TOTAL; i++) if (half[2 * i] !== VOID && comp[i] !== best) { setVoid(i); pruned.push(i); }
+  // Every cell blocked by the clean-up needs a look. A filled slot copies the brick wall it fills against (next to
+  // water it simply becomes water). Hedges and rocks are fixed 2×2 pictures and cannot grow, and a pocket walled off
+  // by walls would turn into a stray puddle: such a wild layout is re-rolled instead.
+  const near = (i, d, f) => { const x = i % COLS, y = (i / COLS) | 0;
+    for (let yy = y - d; yy <= y + d; yy++) for (let xx = x - d; xx <= x + d; xx++)
+      if ((d > 1 || xx === x || yy === y) && !(xx === x && yy === y) && xx >= 0 && yy >= 0 && xx < COLS && yy < ROWS && f(yy * COLS + xx)) return true;
+    return false; };
+  const isSprite = j => wall[j] === 1 || wall[j] === 3, isWall = j => wall[j] > 0;
+  if (!lastTry && key === "wild" && (patched.some(i => near(i, 2, isSprite)) || pruned.some(i => near(i, 2, isSprite) || near(i, 1, isWall)))) return false;
+  const fixed = new Set(patched);
+  for (let pass = 0; pass < 2; pass++) for (const i of patched) {
+    if (wall[i]) continue;
+    const nb = [];
+    near(i, 1, j => { if (half[2 * j] === VOID) nb.push(j); return false; });
+    if (nb.some(j => !wall[j] && !fixed.has(j))) continue;               // next to water: stays water
+    const w = nb.find(j => wall[j] === 2);
+    if (w !== undefined) wall[i] = 2;
+  }
+  stageFix = { patched: patched.length, pruned: pruned.length, tries: 0 };
   PLAY = 0;
-  for (let i = 0; i < TOTAL; i++) {
-    if (half[2 * i] !== VOID && comp[i] !== best) half[2 * i] = half[2 * i + 1] = VOID;
-    if (half[2 * i] !== VOID) PLAY++;
-  }
+  for (let i = 0; i < TOTAL; i++) if (half[2 * i] !== VOID) PLAY++;
   counts = new Array(10).fill(0); counts[0] = PLAY * 2;
-  // Obstacles: every blob of blocked cells is water, a low wall or a high wall.
-  // (All three block movement the same way; only a high wall also stops the rabbit's hop.)
-  wall = new Uint8Array(TOTAL); wallCells = [];
-  const seen = new Uint8Array(TOTAL); let blobN = 0;
-  for (let s = 0; s < TOTAL; s++) {
-    if (half[2 * s] !== VOID || seen[s]) continue;
-    const cells = [], st = [s]; seen[s] = 1; let edge = false;
-    while (st.length) {
-      const i = st.pop(), x = i % COLS, y = (i / COLS) | 0; cells.push(i);
-      if (x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1) edge = true;
-      for (const j of [x > 0 ? i - 1 : -1, x < COLS - 1 ? i + 1 : -1, i - COLS, i + COLS])
-        if (j >= 0 && j < TOTAL && !seen[j] && half[2 * j] === VOID) { seen[j] = 1; st.push(j); }
-    }
-    const kind = key === "corridor" ? 2 : key === "stones" ? 1 + (blobN++ % 2) : key === "wild" ? (edge ? rnd(2) * 2 : rnd(3)) : 0;
-    if (kind) for (const i of cells) wall[i] = kind;
-  }
-  for (let i = 0; i < TOTAL; i++) if (wall[i]) wallCells.push(i);
+  return true;
 }
 function nearestPlayable(fx, fy, avoid = []) {
   let best = 0, bd = 1e9;
@@ -945,8 +982,8 @@ function useSkill(p) {
       p.dashT = .28; p.dashV = [dx, dy]; p.kx = p.ky = 0; break;
     case "rabbit": {
       let tx = p.x, ty = p.y;                                  // try 5,4,..1 cells ahead; never land in a hole
-      let far = 5;                                             // a high wall is too tall to hop over
-      for (let k = 1; k <= 5; k++) if (wallAt(Math.floor((p.x + dx * k * CELL - BX) / CELL), Math.floor((p.y + dy * k * CELL - BY) / CELL)) === 2) { far = k - 1; break; }
+      let far = 5;                                             // a high wall or a rock is too tall to hop over
+      for (let k = 1; k <= 5; k++) if (tall(wallAt(Math.floor((p.x + dx * k * CELL - BX) / CELL), Math.floor((p.y + dy * k * CELL - BY) / CELL)))) { far = k - 1; break; }
       for (let k = far; k >= 1; k--) {
         const x = clamp(p.x + dx * k * CELL, BX + PR, BX + BW - PR), y = clamp(p.y + dy * k * CELL, BY + PR, BY + BH - PR);
         if (!isVoid(Math.floor((x - BX) / CELL), Math.floor((y - BY) / CELL))) { tx = x; ty = y; break; }
@@ -1512,7 +1549,15 @@ function makeStageThumbs() {
       if (isWater(i % COLS, (i / COLS) | 0)) continue;
       if (pass === 0) { g.fillStyle = "#b39c98"; g.fillRect(x, y + 6, u, u); }             // side of the slab
       else if (pass === 1) { g.fillStyle = "#f6f4f1"; g.fillRect(x, y, u, u); }
-      else if (wall[i]) { const up = wall[i] === 2 ? 5 : 2; g.fillStyle = "#a9837a"; g.fillRect(x, y - up + u, u, up); g.fillStyle = wall[i] === 2 ? "#e9d3c9" : "#d9b8ab"; g.fillRect(x, y - up, u, u); }
+      else if (wall[i] === 2) {                               // brick wall
+        g.fillStyle = "#a9837a"; g.fillRect(x, y - 5 + u, u, 5); g.fillStyle = "#d9b8ab"; g.fillRect(x, y - 5, u, u);
+      }
+    }
+    for (const i of hedges) drawHedgeBlock(g, i, ox, oy, u);       // hedges: the same block pictures as in the game
+    for (const i of rocks) {                                    // rocks: the rock picture over its 2×2 footprint
+      const x = ox + (i % COLS + 1) * u, y = oy + (((i / COLS) | 0) + 2) * u, im = IMG.rock;
+      if (im) { const w = u * ROCK_W, h = w * im.height / im.width; g.drawImage(im, x - w / 2, y - h + u * .12, w, h); }
+      else { g.fillStyle = "#8f8b99"; g.fillRect(x - u, y - u * 2 + 3, u * 2, u * 2 - 3); g.fillStyle = "#c9c6cf"; g.fillRect(x - u, y - u * 2 - 1, u * 2, u * 2 - 3); }
     }
     stageThumbs[k] = c;
   }
@@ -1592,10 +1637,17 @@ function drawSelect() {
     else if (k === "star") icon("tile_star", x, y - 1, 34);
     else if (k === "hard") icon("tile_planks", x, y, s);
     else if (k === "ink") { block(x - s / 2, y - s / 2 + 2, s, 4, COL.ink, COL.inkSide); inkDots(x - s / 2, y - s / 2 - 2, s); }
-    else if (k === "low" || k === "high") {
-      const n = k === "low" ? 1 : 3, ch = 9, w = 26, by = y + 16;
-      for (let j = 0; j < n; j++) if (IMG.wall_front) ctx.drawImage(IMG.wall_front, x - w / 2, by - (j + 1) * ch, w, ch + .5);
-      if (IMG.wall_top) ctx.drawImage(IMG.wall_top, x - w / 2, by - n * ch - 13, w, 13);
+    else if (k === "low") {                                  // a short hedge: two blocks (left end + right end)
+      const im = IMG.hedge, u = 9;
+      if (im) for (const [f, dx] of [[1, -u], [3, u]]) {
+        const fw = im.width / HEDGE_FRAMES.length, w = fw * u / HEDGE_PX;
+        ctx.drawImage(im, f * fw, 0, fw, im.height, x + dx - w / 2, y + 4 - im.height * u / HEDGE_PX / 2, w, im.height * u / HEDGE_PX);
+      }
+    } else if (k === "high") {                               // brick wall (3 courses) with a rock in front
+      const ch = 8, w = 22, by = y + 12, bx = x - 8;
+      for (let j = 0; j < 3; j++) if (IMG.wall_front) ctx.drawImage(IMG.wall_front, bx - w / 2, by - (j + 1) * ch, w, ch + .5);
+      if (IMG.wall_top) ctx.drawImage(IMG.wall_top, bx - w / 2, by - 3 * ch - 12, w, 12);
+      if (IMG.rock) { const rw = 30, rh = rw * IMG.rock.height / IMG.rock.width; ctx.drawImage(IMG.rock, x + 14 - rw / 2, y + 18 - rh, rw, rh); }
     } else {                                                 // enclosure: a closed ring fills in
       const u = 6, c = PALETTE.pink;
       for (let yy = 0; yy < 5; yy++) for (let xx = 0; xx < 5; xx++) {
@@ -1749,8 +1801,8 @@ const wallLift = t => Math.round(PR * (t === 2 ? 2.7 : .95));
 const wallCourses = t => t === 2 ? 3 : 1;
 const isWater = (x, y) => x < 0 || y < 0 || x >= COLS || y >= ROWS || (half[2 * (y * COLS + x)] === VOID && !wall[y * COLS + x]);
 const wallAt = (x, y) => x < 0 || y < 0 || x >= COLS || y >= ROWS ? 0 : wall[y * COLS + x];
-// a cell that a high wall in front of it hides from the camera
-const hiddenCell = (x, y) => wallAt(x, y + 1) === 2 || wallAt(x, y + 2) === 2 || wallAt(x, y + 3) === 2;
+// a cell that a high wall (up to 3 rows) or a rock (the row right behind it) in front of it hides from the camera
+const hiddenCell = (x, y) => tall(wallAt(x, y + 1)) || wallAt(x, y + 2) === 2 || wallAt(x, y + 3) === 2;
 function inkDots(x, y, s) {                                   // wet, glossy drops
   const dots = [[.3, .35, .1], [.68, .62, .08], [.4, .75, .055]];
   ctx.fillStyle = "rgba(70,78,92,.28)";
@@ -1760,19 +1812,22 @@ function inkDots(x, y, s) {                                   // wet, glossy dro
   ctx.fillStyle = "#ffffff";
   ctx.beginPath(); ctx.arc(x + s * .27, y + s * .32, s * .035, 0, 7); ctx.arc(x + s * .66, y + s * .6, s * .028, 0, 7); ctx.fill();
 }
-// the water the board floats on
+// the water the board floats on (and that shows through the holes of lake / cross / random): the Map Pack water
+// tile, repeated and drifting slowly; only the soft darkening towards the bottom is drawn in code
+let seaPat = null;
+const SEA_TILE = 48;                                           // logical px per water tile
 function drawSea() {
   const x = 6, y = AREA.y - 8, w = W - 12, h = H - y - 2;
-  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, COL.sea); g.addColorStop(1, COL.sea2);
-  ctx.fillStyle = g; rr(x, y, w, h, 18); ctx.fill();
   ctx.save(); rr(x, y, w, h, 18); ctx.clip();
-  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.lineCap = "round";
-  for (let i = 0; i < 30; i++) {                              // slow glints
-    const px = x + ((i * 137.5 + now * (5 + i % 5)) % (w + 60)) - 30, py = y + 8 + ((i * 71.3) % (h - 12));
-    const len = 9 + (i * 7) % 14;
-    ctx.globalAlpha = .18 + .3 * (.5 + .5 * Math.sin(now * 1.3 + i * 2.1));
-    ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + len / 2, py - 3, px + len, py); ctx.stroke();
-  }
+  if (IMG.water) {
+    seaPat = seaPat || ctx.createPattern(IMG.water, "repeat");
+    const k = SEA_TILE / IMG.water.width, ox = (now * 3) % SEA_TILE, oy = (now * 1.2) % SEA_TILE;
+    seaPat.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
+    ctx.fillStyle = seaPat;
+  } else ctx.fillStyle = COL.sea;
+  ctx.fillRect(x, y, w, h);
+  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(255,255,255,.12)"); g.addColorStop(1, "rgba(70,110,140,.10)");
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
   ctx.restore();
 }
 // a raised block: front face (bottom `lf` px of the footprint) + top face shifted up by `lf`
@@ -1941,7 +1996,53 @@ function drawEgg(e) {
   if (!icon("ab_chick", 0, -s * .42, s)) { ctx.fillStyle = "#fff6e6"; ctx.beginPath(); ctx.ellipse(0, -s * .4, s * .32, s * .4, 0, 0, 7); ctx.fill(); }
   ctx.restore();
 }
-// one wall cell: brick courses on the front, brick top lifted to the wall's height
+// Low wall = hedge: 2×2-cell blocks on the even grid. hedge.png holds one picture per neighbour pattern (rendered in
+// the game's own projection by tools/render_props.py, so blocks join without a seam): straight hS (alone), hL hM hR
+// (left end / middle / right end), vT vM vB (top end / middle / bottom end), and the corners cNE cNW cWS cES
+// (named by the two sides that continue). Each frame is HEDGE_PX px per cell with the block's ground centre in the middle.
+const HEDGE_FRAMES = ["hS", "hL", "hM", "hR", "vT", "vM", "vB", "cNE", "cNW", "cWS", "cES"], HEDGE_PX = 45;
+function hedgeFrame(i) {
+  const x = i % COLS, W = x >= 2 && hedgeSet.has(i - 2), E = x + 2 < COLS && hedgeSet.has(i + 2);
+  const N = hedgeSet.has(i - 2 * COLS), S = hedgeSet.has(i + 2 * COLS);
+  let f = "hM";                                              // (T-junctions and crossings never occur; drawn as a middle piece)
+  if ((N || S) && (E || W)) { if (!(N && S) && !(E && W)) f = "c" + (N ? "N" : "") + (S && W ? "WS" : S ? "ES" : W ? "W" : "E"); }
+  else if (N || S) f = N && S ? "vM" : S ? "vT" : "vB";
+  else f = E && W ? "hM" : E ? "hL" : W ? "hR" : "hS";
+  return HEDGE_FRAMES.indexOf(f);
+}
+// one hedge block (top-left cell i) on context g; ox/oy = board origin, u = cell size
+function drawHedgeBlock(g, i, ox, oy, u) {
+  const im = IMG.hedge, cx = ox + (i % COLS + 1) * u, cy = oy + (((i / COLS) | 0) + 1) * u;
+  if (!im) { g.fillStyle = "#7f9f8a"; g.fillRect(cx - u, cy - u * .3, 2 * u, u * 1.3); g.fillStyle = "#9cc3a6"; g.fillRect(cx - u, cy - u * 1.7, 2 * u, 2 * u); return; }
+  const fw = im.width / HEDGE_FRAMES.length, k = u / HEDGE_PX;
+  g.drawImage(im, hedgeFrame(i) * fw, 0, fw, im.height, cx - fw * k / 2, cy - im.height * k / 2, fw * k, im.height * k);
+}
+// Soft shadows of the hedges and rocks on the floor (light from the upper left), drawn once per stage into a layer
+// that goes over the paint and under every sprite. One blurred shape for all of them, so joined blocks cast one shadow.
+let shadowCv = null, shadowKey = "";
+function propShadows() {
+  const key = `${stageSeq}|${cv.width}|${cv.height}`;
+  if (shadowCv && shadowKey === key) return shadowCv;
+  shadowKey = key; shadowCv = shadowCv || document.createElement("canvas");
+  shadowCv.width = cv.width; shadowCv.height = cv.height;
+  const g = shadowCv.getContext("2d"), k = cv.width / W, C = CELL * k, OFF = 4 * cv.width;
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.shadowColor = "rgba(50,60,85,.3)"; g.shadowBlur = C * .7; g.shadowOffsetX = OFF; g.fillStyle = "#000";
+  g.beginPath();
+  for (const i of hedges) { const x = (BX + (i % COLS) * CELL) * k, y = (BY + ((i / COLS) | 0) * CELL) * k; g.rect(x + C * .3 - OFF, y + C * .3, 2 * C, 2 * C); }
+  for (const i of rocks) { const x = (BX + (i % COLS + 1) * CELL) * k, y = (BY + (((i / COLS) | 0) + 2) * CELL) * k;
+    g.moveTo(x + C * .3 + C * 1.3 - OFF, y - C * .7); g.ellipse(x + C * .3 - OFF, y - C * .7, C * 1.3, C * .8, 0, 0, 7); }
+  g.fill();
+  return shadowCv;
+}
+// a rock: one 2×2-cell sprite standing on its footprint (its shadow is in propShadows)
+function drawRock(i) {
+  const C = CELL, x = BX + (i % COLS + 1) * C, y = BY + (((i / COLS) | 0) + 2) * C, im = IMG.rock;
+  if (im) { const w = C * ROCK_W, h = w * im.height / im.width; ctx.drawImage(im, x - w / 2, y - h + C * .12, w, h); }
+  else block(x - C, y - 2 * C, 2 * C, Math.round(PR * 1.4), "#cfccd6", "#a29eae");
+}
+const ROCK_W = 2.5;                                            // rock sprite width in cells (footprint: 2)
+// one brick wall cell: brick courses on the front, the brick top lifted to the wall's height
 function drawWall(i) {
   const C = CELL, cx = i % COLS, cy = (i / COLS) | 0, x = BX + cx * C, y = BY + cy * C, t = wall[i], lf = wallLift(t), nc = wallCourses(t), ch = lf / nc;
   const fr = IMG.wall_front, tp = IMG.wall_top;
@@ -2025,8 +2126,9 @@ function drawPlayer(p, ghost) {
   }
   text(p.name || (p.ai ? `${L().cpu}${p.slot + 1}` : "P" + p.id), p.x, gy + PR * .72 + 11, 11, p.c.dark, "center", 800, 90, 3);
 }
-// walls, stars, eggs, items and players are drawn back to front in one pass
+// walls, hedges, rocks, stars, eggs, items and players are drawn back to front in one pass
 function drawEntities() {
+  if (hedges.length || rocks.length) ctx.drawImage(propShadows(), 0, 0, W, H);
   for (const p of players) {
     for (const t of p.trail) {
       const a = 1 - (now - t.t) / .25;
@@ -2042,8 +2144,11 @@ function drawEntities() {
   lines.forEach(ln => [ln.cells[0], ln.cells[ln.cells.length - 1]].forEach((i, k) =>
     list.push([BY + (((i / COLS) | 0) + .5) * CELL + CELL * .35, 2, [BX + (i % COLS + .5) * CELL, BY + (((i / COLS) | 0) + .5) * CELL, k]])));
   for (const p of players) list.push([p.y + PR * .2 + (p.hop ? 2000 : 0), 3, p]);
+  for (const i of rocks) list.push([BY + (((i / COLS) | 0) + 2) * CELL, 4, i]);
+  for (const i of hedges) list.push([BY + (((i / COLS) | 0) + 2) * CELL, 5, i]);
   list.sort((a, b) => a[0] - b[0]);
-  const drawOne = ([, kind, o]) => kind === 0 ? drawItem(o) : kind === 1 ? drawEgg(o) : kind === 2 ? drawStar(o[0], o[1], o[2]) : drawPlayer(o);
+  const drawOne = ([, kind, o]) => kind === 0 ? drawItem(o) : kind === 1 ? drawEgg(o) : kind === 2 ? drawStar(o[0], o[1], o[2]) :
+    kind === 4 ? drawRock(o) : kind === 5 ? drawHedgeBlock(ctx, o, BX, BY, CELL) : drawPlayer(o);
   let k = 0;
   for (const i of wallCells) {                               // wallCells is sorted by row
     const base = BY + (((i / COLS) | 0) + 1) * CELL;
@@ -2056,7 +2161,7 @@ function drawEntities() {
     if (p.hop) continue;
     const [cx, cy] = cellOf(p);
     let hid = false;
-    for (let dx = -1; dx <= 1 && !hid; dx++) hid = wallAt(cx + dx, cy + 1) > 0 || wallAt(cx + dx, cy + 2) === 2 || wallAt(cx + dx, cy + 3) === 2;
+    for (let dx = -1; dx <= 1 && !hid; dx++) hid = wallAt(cx + dx, cy + 1) > 0 || tall(wallAt(cx + dx, cy + 2)) || wallAt(cx + dx, cy + 3) === 2;
     if (hid) { ctx.globalAlpha = .4; drawPlayer(p, true); ctx.globalAlpha = 1; }
   }
 }
@@ -2260,7 +2365,7 @@ window.PB = {
   get half() { return half; }, get locked() { return locked; }, get hard() { return hard; }, get lockTile() { return lockTile; },
   get lines() { return lines; }, get eggs() { return eggs; },
   get board() { return { COLS, ROWS, CELL, BX, BY, BW, BH, PLAY, TOTAL, PR, stage: stageName }; },
-  get wall() { return wall; }, hiddenCell,
+  get wall() { return wall; }, get rocks() { return rocks; }, get hedges() { return hedges; }, hedgeFrame: i => HEDGE_FRAMES[hedgeFrame(i)], get stageFix() { return stageFix; }, hiddenCell, buildStage,
   ui(name) { const h = hits.find(h => h.name === name); return h ? [h.x + h.w / 2, h.y + h.h / 2] : null; },
   full, paintCell, paintHalf, checkEnclose, spawnItem, spawnInk, useSkill, checkLines,
   // fast-forward the simulation (used by the automated matchup tests)
