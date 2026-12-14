@@ -1,6 +1,6 @@
 # 交接文档 · 涂地大作战（paint-battle）
 
-> 最后更新：2026-12-14 · 当前版本：v5（commit `76f33e2` 之后） · 状态：维护中
+> 最后更新：2026-12-14 · 当前版本：v5.1（分支 `feat/walls-water-open-assets`：墙和水换成开源素材、石阵/随机关卡重新布局） · 状态：维护中
 > 给接手这个项目的人或 AI 助手：先读完这一页，再改代码。
 > **怎么干活**（worktree、派 subagent、方案评审台、PR 流程、验收）以 [CLAUDE.md](CLAUDE.md) 为准，自 prompt #22 起严格执行。
 
@@ -48,8 +48,14 @@ README.md / README.ja.md / README.en.md   ← 三语说明，顶部有切换按�
   - `hard` / `hardBy` / `hardHits`：木地板，要涂两遍；以 2×2 格的整块出现。
   - `lines`：奖励线。
   - `spawnInk`：每 11 秒在随机位置泼一片灰色墨渍。
-- **墙**：`wall[]` 取值 0 表示无墙，1 是矮墙，2 是高墙。墙格同时也是 VOID，所以移动和圈地的逻辑把它和水一样处理。墙的类型在 `buildStage` 末尾按连通块分配：石阵是矮墙和高墙交替，长廊全是高墙，随机关卡三种都可能出现。高墙会挡住兔兔的跳跃。
-- **关卡**：`STAGE_KEYS` 共 7 个：random（内部叫 wild）、meadow、lake、cross、stones、mini、corridor。生成后会先填掉 1 格宽的缝，再只保留最大的连通区域。
+- **墙**：`wall[]` 取值 0 = 无墙（VOID 且无墙就是水），1 = 矮墙（树篱），2 = 高墙（砖墙），3 = 岩石。墙格同时也是 VOID，所以移动和圈地的逻辑把它和水一样处理。`tall(v)`（v ≥ 2）= 高墙或岩石：挡住兔兔的跳跃，也会挡住身后的格子（`hiddenCell`：岩石挡紧挨着的 1 排，砖墙挡 3 排）。
+  - 墙型在放置时直接写进 `wall[]`（不再按连通块事后分配）。`wallCells` 只收 1 和 2（逐格画，`drawWall` / `drawHedge`）；岩石记在 `rocks[]`（每块 2×2 格的左上角，锚点是偶数格，和 2×2 地砖对齐），在 `drawEntities` 里按脚印下沿的 y 和角色一起排序，用 `drawRock` 画一张精灵图 + 代码画的软阴影，不走 `drawWall`，也不进地板层的墙影循环。
+  - 树篱的画法：`hedge_top` / `hedge_front` 是一整段树篱的俯视图和正视图（模型 1 × 0.3 × 0.4，一格 = 0.15 单位）。每格分成左右（俯视图还有上下）两半：这一侧没有树篱就取树篱自己的倒角端头 / 边缘，还有树篱就取中段 2 px 宽的匀色带拉伸。这样任意长度的直线、L 形拐角都能无缝拼起来。
+- **关卡**：`STAGE_KEYS` 共 7 个：random（内部叫 wild）、meadow、lake、cross、stones、mini、corridor。`buildStage` 调 `tryStage` 生成布局，然后先填掉 1 格宽的缝（玩家约 1.5 格宽），再只保留最大的连通区域。
+  - **石阵（stones，44×32）是固定设计**，上下左右镜像：每个象限有 (8,6)、(10,6)、(8,8) 三个 2×2 树篱块组成的 L 形，和 (18,10)、(14,14)、(20,6) 三块岩石；锚点 (x,y) 镜像到 (42-x,y)、(x,30-y)、(42-x,30-y)。(20,6)/(22,6) 和 (14,14)/(14,16) 镜像后正好相贴，成为 4×2 / 2×4 的岩石组。共 48 格树篱、12 块岩石，没有砖墙；生成时不需要任何填缝。
+  - **随机（wild）**：0～2 个水塘（`blob` 圆形，水的自然形状没问题）+ 直线树篱（2 格厚，长 4～8 格）+ 少量直线砖墙（2 格厚，长 4～6 格）+ 若干岩石。所有障碍都放在 2×2 网格上，和棋盘边、水、别的障碍至少隔 2 格。数量随棋盘面积增加。填缝产生的格子会抄邻居的外观（挨着水就是水，挨着树篱 / 砖墙就变成同种墙）；如果填缝碰到岩石周围 2 格、或者裁掉的死角挨着墙，这个布局就重摇（`tryStage` 返回 false，最多 40 次，第 41 次无条件接受）。实测 360 次生成从没触发过重摇，因为偶数对齐 + 2 格间距在构造上就不会产生 1 格缝。
+  - **长廊**：布局不变，全是高墙（砖墙），顶面换成新的砖块贴图。
+  - **测试接口**：`PB.buildStage(key)`、`PB.rocks`、`PB.stageFix`（`patched` 填缝格数、`pruned` 裁掉格数、`tries` 生成次数）。
 - **角色**：
   - `CHARS` 共 8 个：pig、elephant、rabbit、chick、penguin、panda、cat、bear。
   - `CHAR_COLOR` 记录每个角色的专属颜色，`ABIL_CD` 记录技能冷却（6～10 秒）。
@@ -62,7 +68,8 @@ README.md / README.ja.md / README.en.md   ← 三语说明，顶部有切换按�
   - 地板完全涂满、4 名玩家时，一帧约 5 ms。
 - **尺寸**：`PR` 是角色半径（约 0.75 × CELL）。
   - 角色图高 `PR*3.9`；一块地砖 = 2×2 格。
-  - 矮墙抬高 `PR*0.95`（1 层砖），高墙抬高 `PR*2.7`（3 层砖）。
+  - 矮墙（树篱）抬高 `PR*0.95`，高墙（砖墙）抬高 `PR*2.7`（3 层砖）。岩石精灵宽 `ROCK_W` = 2.5 格（脚印 2×2 格），底边落在脚印下沿往下 0.12 格。
+  - 海面 / 水洞：`water.png` 平铺，每块 48 逻辑像素（`SEA_TILE`），每秒向右漂 3 px、向下漂 1.2 px；上面只叠一层代码画的浅色渐变。
   - 道具 `PR*1.6`，锁和星星约 `PR*1.2～1.5`。
 - **测试接口**：`window.PB` 可以读写几乎所有状态。
   - `PB.step(n)`：快进 n 帧，并且不依赖真实帧率。
@@ -74,7 +81,7 @@ README.md / README.ja.md / README.en.md   ← 三语说明，顶部有切换按�
 
 ```
 python build.py
-python tests/e2e_test.py out - chrome                 # 75 项功能测试，约 2 分钟（换成 msedge 就测 Edge）
+python tests/e2e_test.py out - chrome                 # 86 项功能测试，约 2 分钟（换成 msedge 就测 Edge）
 python tests/e2e_test.py out https://blanchexxxxx.github.io/paint-battle/ chrome   # 测线上版
 python tests/matchup_test.py out                     # 8 个角色两两对战 + 4 人局，344 项，约 10 分钟
 python tests/perf_test.py                            # 每帧耗时，会打开一个浏览器窗口
@@ -82,13 +89,15 @@ python tools/docs_screenshots.py                     # 重新生成 README 截�
 ```
 
 v5 最后一次测试结果：功能测试 75/75（Chrome、Edge、线上版）；对战测试 344/344。
+v5.1（墙和水）：功能测试 86/86（Chrome，本地）；对战测试 344/344。新增 11 项：石阵固定布局 / 四向对称、兔兔能跳过树篱、岩石挡住跳跃、6 个固定关卡 + 随机关卡 60 次生成的「每个 VOID 格都有外观、岩石 4 格完整、地板连通、没有 1 格缝」检查、随机关卡里树篱 / 砖墙 / 岩石 / 水塘都会出现。
 
 ## 5. 美术素材与再生成方法
 
 | 用途 | 来源 | 许可 |
 |---|---|---|
 | 角色（`hero_*` 全身像，`sp_*_f/_b` 棋盘上的小人） | Kenney **Cube Pets**：https://kenney.nl/assets/cube-pets | CC0 |
-| 地板、棋盘侧面、木地板、砖墙、锁、星星（`floor_*`、`wall_*`、`tile_*`） | Kenney **Platformer Kit**：https://kenney.nl/assets/platformer-kit | CC0 |
+| 地板、棋盘侧面、木地板、砖墙、树篱、岩石、锁、星星（`floor_*`、`wall_*`、`hedge_*`、`rock`、`tile_*`） | Kenney **Platformer Kit**：https://kenney.nl/assets/platformer-kit | CC0 |
+| 水面（`water`，海面和棋盘里的水洞） | Kenney **Map Pack**：https://kenney.nl/assets/map-pack （`PNG/mapTile_187.png`） | CC0 |
 | 背景、云、树 | Kenney **Background Elements Redux**（OpenGameArt） | CC0 |
 | 道具图标 `icon_*`、技能图标 `ab_*` | **Twemoji**：https://github.com/jdecked/twemoji | CC BY 4.0（需署名） |
 
@@ -98,8 +107,15 @@ v5 最后一次测试结果：功能测试 75/75（Chrome、Edge、线上版）�
 python tools/render_models.py "<Cube Pets>/Models/GLB format" renders pig elephant bunny chick penguin panda cat polar
 python tools/make_character_art.py renders assets_final
 python tools/render_props.py "<Platformer Kit>/Models/GLB format" props
-python tools/make_props.py props assets_final
+python tools/make_props.py props assets_final --map "<Map Pack>/PNG"
 python build.py
+```
+
+两个脚本都可以在末尾写名字，只重做这几个文件（避免重渲染无关贴图、产生无意义的二进制 diff）。这次的墙和水是这样生成的：
+
+```
+python tools/render_props.py "<Platformer Kit>/Models/GLB format" props hedge_top hedge_front rocks_iso brick_front
+python tools/make_props.py props assets_final --map "<Map Pack>/PNG" hedge_top hedge_front rock wall_top water
 ```
 
 素材包要先到上面的 Kenney 页面点 Download 下载并解压（免费，下载时会询问是否捐赠，可以跳过）。处理步骤：降低饱和度（约 ×0.5～0.84）、提亮、加描边、缩放。CREDITS.md 里有每个文件的详细说明。
@@ -119,17 +135,32 @@ python build.py
 | 12-05 00:29 | #15 | 选角界面按派对游戏重做、去掉大段文字；地板、木地板、砖墙改用开源贴图；矮墙和高墙；尺寸以角色为基准 | `76f33e2` |
 | 12-07 15:08～15:10 | #16、#17 | 问仓库地址；写这份交接文档，把测试脚本移进仓库 | `5295e48` |
 | 12-07 15:25～15:31 | #18、#19 | 换平台后读交接文档；自查墙体：砖贴图是开源的，但墙的形状是代码随机画的圆、墙顶贴图几乎没细节、水面是代码画的（只汇报，没改） | — |
-| 12-14 12:19～12:26 | #20～#22 | 批准按开源模型重做墙和水；追加白板全部要求并自测；引入 [CLAUDE.md](CLAUDE.md) 工作流 | 进行中 |
+| 12-14 12:19～12:26 | #20～#22 | 批准按开源模型重做墙和水；追加白板全部要求并自测；引入 [CLAUDE.md](CLAUDE.md) 工作流 | `d0b1c7e`；墙和水见分支 `feat/walls-water-open-assets` 的 PR |
 
 ## 7. 未决事项和已知问题
 
 - **还没得到主人确认的决定**：
   - 角色换成小象、小猫、白熊；
-  - “高墙挡住兔兔跳跃”这条规则；
+  - “高墙挡住兔兔跳跃”这条规则（现在岩石也算高墙）；
+  - 墙和水的新样子：矮墙 = 树篱、高墙 = 砖墙、岩石 2×2、水面平铺 Map Pack 水纹；石阵的固定布局；
+  - 图例里“矮墙 / 高墙”的文字没改（矮墙配树篱图，高墙配砖墙 + 岩石图）；
   - 道具图标仍然是 Twemoji 的平面图标（主人在 #15 只要求换地板和墙的贴图）。
-- **高墙会挡住后面 2～3 排格子**：站在墙后的角色会半透明透出来，道具和锁定格也不会刷在被挡住的位置；但被挡住的颜料看不到。
+- **高墙会挡住后面 2～3 排格子**（岩石挡 1 排）：站在墙后的角色会半透明透出来，道具和锁定格也不会刷在被挡住的位置；但被挡住的颜料看不到。
+- **树篱是 Kenney 的光滑低多边形模型**：没有叶子纹理，俯视看是一块带倒角的浅绿色，比砖墙“素”。如果主人觉得像色块，可以换 Platformer Kit 里别的模型或另找带叶子纹理的开源素材。
+- **选角界面的关卡小地图**仍是按关卡数据画的像素小图（UI 示意，不是贴图）：树篱绿色、砖墙砖红色、岩石用 `rock.png` 缩小（图片还没加载完时退回灰色方块）。
 - **背景音乐**：目前是程序生成的。主人在 #5 说先不管；如果以后要换，必须用开源音乐并署名。
 - **平衡**（v5 对战测试，每个角色打 14 局的胜场）：猪 7、象 6、兔 7、鸡 7、企鹅 7、熊猫 8、猫 7、白熊 7，基本均衡。数据来自电脑对电脑，带随机性。
 - **测试波动**：`e2e_test.py` 偶尔会因为随机墨渍落在测试区域而失败一项，已改成更稳的写法；如果仍偶发，重跑一次即可判断。
 - **README 的 `docs/` 截图**要在每次改画面后重新生成。
 - **本机的 Claude Code 记忆**（如“用中文回复”“自动批准工具调用”）不会跟着仓库走，换平台后要重新告诉新的助手。
+
+## 8. 踩坑 / 已知问题
+
+- **墙 / 水重做（2026-12-14）**：
+  - **随机关卡的“填 1 格缝”和“只保留最大连通区”会制造看不见的墙**：这两步把格子变成 VOID，但不给外观。旧代码靠事后按连通块分配墙型掩盖；改成固定外观（树篱逐格、岩石 2×2 一张图）后，这样的格子会变成岩石旁边的一格孤立水坑，或者一格没有图的“岩石”。现在的解法：障碍全部对齐 2×2 网格、彼此隔 2 格（偶数对齐 + 偶数尺寸 ⇒ 间隙必为偶数，构造上就不会出现 1 格缝）；填缝格抄邻居外观；碰到岩石就重摇。`e2e_test.py` 里的「every blocked cell has a look」检查（每个 VOID 格要么是水、要么是树篱 / 砖墙、要么属于完整的岩石；水塘不能小于 6 格；地板连通；没有 1 格缝）能抓到这个问题：把障碍改成非对齐、间距 1、关掉重摇后，300 次生成里有 58 次被它判红（“stray water 2”），恢复重摇后 0 次。
+  - **`wall[]` 要在 `setBoard` 里重建**：以前在 `buildStage` 末尾才 `new`，现在放置障碍时就要写墙型，必须在 `TOTAL` 改变的那一刻重建，否则会写进上一个关卡大小的数组。
+  - **砖块俯视图打侧光不行**：Kenney 的砖块从正上方看是两块平板 + 一条灰缝，几乎是纯色；打低角度侧光后每块贴图内部出现从亮到暗的渐变，逐格平铺成明显的条纹。最后按方案的备选，用砖块正面渲染图旋转 90° 当顶面（比正面更浅，表示受光）。
+  - **树篱切片不能取“中段一截”**：俯视图在厚度方向有明暗渐变，逐格重复取同一截会在每个格子边界出现一道接缝。改成：还有树篱的一侧只取中心 2 px 宽的匀色带拉伸，露在外面的一侧才取端头 / 边缘。
+  - **树篱正面被压扁**：模型正面高 0.4 单位，游戏里矮墙只抬高 `PR*0.95`（约 0.71 格），而一格 = 0.15 单位，所以正面在竖直方向压缩了约 3.75 倍，底座只剩 3～4 px 的一条。是比例取舍，不是 bug。
+  - **`CanvasPattern.setTransform` 是相对当前 `ctx` 变换的**：水面图案的平铺尺寸和漂移量写逻辑像素即可，画布缩放会自动带上。
+  - **旧测试改了一条**：`stones: low and high walls`（按“石阵矮墙高墙交替”断言）改成 `stones: hedges (low) and 12 rocks (high), fixed design`，断言 `[树篱格, 砖墙格, 岩石格, 岩石块] == [48, 0, 48, 12]`。

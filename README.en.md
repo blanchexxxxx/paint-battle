@@ -32,7 +32,7 @@
     <td align="center"><img src="docs/skills.png" alt="Skill shapes" width="240"><br><sub>Each character's skill shape</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/stages.png" alt="A stage with low and high walls" width="240"><br><sub>A stage with low and high walls</sub></td>
+    <td align="center"><img src="docs/stages.png" alt="A stage with hedges and rocks" width="240"><br><sub>A stage with hedges and rocks</sub></td>
     <td align="center"><img src="docs/last10.png" alt="Last 10 seconds" width="240"><br><sub>Last 10 seconds</sub></td>
     <td align="center"><img src="docs/result.png" alt="Result ranking" width="240"><br><sub>Result ranking</sub></td>
   </tr>
@@ -43,9 +43,9 @@
 ## ✨ Features
 
 - 👥 **2–4 players on one screen**: two people share one keyboard and CPUs fill any empty seats. Or pick **🤖 vs CPU** and take on Easy, Normal or Hard computer opponents
-- 🧊 **A 2.5D look with a fixed camera**: the board is a thick slab floating on water, paint has thickness and highlights, low and high walls stand on the floor, and items hover and cast shadows. Every size is based on the characters: one floor tile holds one character, a low wall is about half a character tall and a high wall is taller than a character
+- 🧊 **A 2.5D look with a fixed camera**: the board is a thick slab floating on water, paint has thickness and highlights, hedges, brick walls and rocks stand on the floor, and items hover and cast shadows. Every size is based on the characters: one floor tile holds one character, a hedge (low wall) is about half a character tall and a brick wall (high wall) is taller than a character
 - 🐾 **8 animal characters**, each with its **own colour** and **own skill** (a dash, an egg bomb, Tetris pieces, diagonal half-cell cuts…)
-- 🗺️ **7 stages**, from the classic Meadow to a Random stage that's different every match; some have a lake, others low and high walls
+- 🗺️ **7 stages**, from the classic Meadow to a Random stage that's different every match; some have a lake, others hedges, brick walls and rocks
 - 🧩 **Special tiles**: lock tiles, wooden floor (hard tiles), bonus lines, and grey ink that randomly wipes out colour
 - ⭕ **Go-style enclosure**: close a loop with your colour and everything inside becomes yours
 - 🎁 **5 items** (Speed, Bomb, Freeze, Slow, Brush); a new one spawns every 8 seconds
@@ -59,7 +59,7 @@
 Every cell you walk over turns your colour, and you can paint over your rivals' cells too. Rounds last **60 seconds**, and whoever owns the largest share of the floor when time runs out wins. The result screen shows the full ranking (🥇🥈🥉).
 
 - **Enclosure**: close a loop with your own colour and every cell inside, rivals' cells included, becomes yours. An "Enclosed +N" popup and a sound effect confirm the capture. Only regions sealed off by your **newly painted** cells are captured, so if a rival is inside an area you captured earlier, whatever they paint there stays theirs.
-- **Water and walls**: you can't walk on water, low walls or high walls, and all of them count as "outside" when checking enclosures. A low wall is about half a character tall and the Bunny can hop over it; a high wall is taller than a character and stops the hop. A character standing behind a wall shows through it faintly.
+- **Water and walls**: you can't walk on water, low walls (hedges), high walls (bricks) or rocks, and all of them count as "outside" when checking enclosures. A hedge is about half a character tall and the Bunny can hop over it; a brick wall is taller than a character, and brick walls and rocks stop the hop. A character standing behind a wall or a rock shows through it faintly.
 - **Skills**: every character has a skill with a 6–10 second cooldown, shown as a ring around the player and in the HUD. CPUs use their skills automatically.
 - **Last 10 seconds**: a "Last 10 seconds!" banner and alarm appear, the music switches to a faster track, the timer turns red and pulses, and a red vignette pulses at the screen edges. In the last 5 seconds a huge countdown number pulses on the board with a heartbeat sound, and the timer shakes.
 - The top HUD shows the countdown plus every player's name, percentage and skill cooldown. When players collide, they bounce off each other.
@@ -114,11 +114,11 @@ Every cell you walk over turns your colour, and you can paint over your rivals' 
 
 | Stage | Description |
 |---|---|
-| Random | Random size from about 24×16 up to 46×34, with random ponds, low walls and high walls; different every match |
+| Random | Random size from about 24×16 up to 46×34, with randomly placed ponds, straight hedges, brick walls and rocks (always at least 2 cells apart); different every match |
 | Meadow | The classic 40×30 field |
 | Lake | 40×30 with a lake in the middle |
 | Cross | 36×30, plus-shaped |
-| Rocks | 44×32, scattered with many short low and high walls, and extra wooden floor |
+| Rocks | 44×32, mirrored on both axes: an L-shaped hedge in each corner and 12 rocks around the middle, plus extra wooden floor |
 | Islet | A small 26×19 field with big cells |
 | Corridor | 48×22, split into a winding corridor by high walls |
 
@@ -186,7 +186,7 @@ The game is plain Canvas and vanilla JavaScript, with no third-party libraries.
 
 ## 🙏 Credits
 
-**Characters, background, clouds**: by [Kenney](https://www.kenney.nl), from [Cube Pets](https://kenney.nl/assets/cube-pets) (3D animal models, rendered to images with three.js), [Platformer Kit](https://kenney.nl/assets/platformer-kit) (floor tiles, wooden floor, brick walls, lock and star, also rendered from the 3D models) and [Background Elements Redux](https://opengameart.org/content/background-elements-redux), released under **CC0 1.0** (public domain). For this project the art was resized, desaturated and lightened to give it a soft pastel look.
+**Characters, background, clouds**: by [Kenney](https://www.kenney.nl), from [Cube Pets](https://kenney.nl/assets/cube-pets) (3D animal models, rendered to images with three.js), [Platformer Kit](https://kenney.nl/assets/platformer-kit) (floor tiles, wooden floor, brick walls, hedges, rocks, lock and star, also rendered from the 3D models), [Map Pack](https://kenney.nl/assets/map-pack) (water) and [Background Elements Redux](https://opengameart.org/content/background-elements-redux), released under **CC0 1.0** (public domain). For this project the art was resized, desaturated and lightened to give it a soft pastel look.
 
 **Item and skill icons**: [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc and other contributors, licensed under [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) (**not** CC0). Modified for this project. The game also shows this credit at the bottom right of the page.
 
