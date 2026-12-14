@@ -71,6 +71,15 @@ MEASURE = """async ([warm, ms]) => {
 
 
 def start_match(pg, st, dpr):
+    # a throttled or overloaded window sometimes drops the menu key presses: reload and try again before giving up
+    for tries in range(3):
+        got = try_start(pg, st)
+        if got[0] == "play" and got[1] == st and got[2] == 4 and got[5] == dpr: return got[3], got[4]
+        print(f"     (match on {st} did not start, state/stage/players/dpr {got[0]}/{got[1]}/{got[2]}/{got[5]}: reloading)", flush=True)
+    sys.exit(f"ERROR: expected a 4-player match on {st} at DPR {dpr}, got state/stage/players/dpr {got[0]}/{got[1]}/{got[2]}/{got[5]}")
+
+
+def try_start(pg, st):
     pg.goto(URL); pg.wait_for_timeout(700)                # let the embedded images decode
     pg.bring_to_front()
     # a real mouse resting over the window would hover (and pick) another menu entry: park it, go to entry 0
@@ -79,15 +88,12 @@ def start_match(pg, st, dpr):
         if pg.evaluate("PB.menuIdx") == 0: break
         pg.keyboard.press("ArrowDown")
     pg.keyboard.press("Space"); pg.wait_for_timeout(150)
-    if pg.evaluate("PB.state") != "select": sys.exit(f"ERROR: Space did not open the select screen (state {pg.evaluate('PB.state')})")
-    pg.evaluate(f"PB.sel.count = 4; PB.sel.stage = '{st}'")
-    pg.keyboard.press("KeyW"); pg.keyboard.press("ArrowUp")
-    # skip the 'ready' delay and the 3 s countdown in simulated time, then let the real loop run
-    pg.evaluate("(() => { for (let i = 0; i < 900 && PB.state !== 'play'; i++) PB.step(1); })()")
-    got = pg.evaluate("[PB.state, PB.board.stage, PB.players.length, document.getElementById('c').width, document.getElementById('c').height, devicePixelRatio]")
-    if got[0] != "play" or got[1] != st or got[2] != 4 or got[5] != dpr:
-        sys.exit(f"ERROR: expected a 4-player match on {st} at DPR {dpr}, got state/stage/players/dpr {got[0]}/{got[1]}/{got[2]}/{got[5]}")
-    return got[3], got[4]
+    if pg.evaluate("PB.state") == "select":
+        pg.evaluate(f"PB.sel.count = 4; PB.sel.stage = '{st}'")
+        pg.keyboard.press("KeyW"); pg.keyboard.press("ArrowUp")
+        # skip the 'ready' delay and the 3 s countdown in simulated time, then let the real loop run
+        pg.evaluate("(() => { for (let i = 0; i < 900 && PB.state !== 'play'; i++) PB.step(1); })()")
+    return pg.evaluate("[PB.state, PB.board.stage, PB.players.length, document.getElementById('c').width, document.getElementById('c').height, devicePixelRatio]")
 
 
 def measure_once(pg, st, dpr):
