@@ -1,6 +1,6 @@
 """Turn the three.js renders of Kenney "Platformer Kit" (CC0) models into board textures:
 floor_top / floor_front (floor tile + side of the slab), wall_top / wall_front (brick wall = high wall),
-hedge_top / hedge_front (hedge = low wall), rock (2x2-cell rock sprite), tile_planks (wooden "hard" floor tile),
+hedge (atlas of 2x2-cell hedge blocks = low wall), rock (2x2-cell rock sprite), tile_planks (wooden "hard" floor tile),
 tile_lock / tile_star (3D markers), plus the water tile from Kenney "Map Pack" (CC0). Colours are softened to the pastel palette.
 usage: python make_props.py <render_dir> <out_dir> [--map "<Map Pack>/PNG"] [name ...]
 (give output names to rebuild only those files; water needs --map)"""
@@ -29,9 +29,16 @@ if want("floor_front"): save(soften(Image.open(SRC / "floor_front.png"), .5, .16
 # side it turns into a gradient that bands when tiled); lighter than the front faces, as tops catch the light
 if want("wall_top"): save(soften(Image.open(SRC / "brick_front.png").rotate(90), .55, .16), "wall_top", (96, 96))
 if want("wall_front"): save(ImageEnhance.Brightness(soften(Image.open(SRC / "brick_front.png"), .58, .06)).enhance(.9), "wall_front", (96, 96))
-# low wall: the whole hedge from above (1 x 0.3 model units) and from the front (1 x 0.4); the game cuts it per cell
-if want("hedge_top"): save(soften(Image.open(SRC / "hedge_top.png"), .5, .14), "hedge_top", (256, 77))
-if want("hedge_front"): save(soften(Image.open(SRC / "hedge_front.png"), .5, .14), "hedge_front", (256, 102))
+# low wall: the 11 hedge blocks side by side, in the order of HEDGE_FRAMES in src/game.html; each frame 126 x 180 px
+# (45 px per cell), the block's ground centre at the frame centre. No rim: blocks must join without a line.
+HEDGE_FRAMES = ["hS", "hL", "hM", "hR", "vT", "vM", "vB", "cNE", "cNW", "cWS", "cES"]
+if want("hedge"):
+    fw, fh = 126, 180
+    atlas = Image.new("RGBA", (fw * len(HEDGE_FRAMES), fh), (0, 0, 0, 0))
+    for k, n in enumerate(HEDGE_FRAMES):
+        im = Image.open(SRC / f"hedge_{n}.png"); assert im.size == (fw, fh), im.size   # rendered at size: resampling
+        atlas.alpha_composite(soften(im, .5, .12), (k * fw, 0))                   # rings at the cut edges = seams
+    save(atlas, "hedge", atlas.size)
 if want("tile_planks"): save(soften(Image.open(SRC / "planks_top.png"), .5, .3), "tile_planks", (128, 128))
 for n in ("lock", "star"):
     if not want(f"tile_{n}"): continue
