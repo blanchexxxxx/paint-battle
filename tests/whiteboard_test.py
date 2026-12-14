@@ -514,11 +514,51 @@ with sync_playwright() as p:
     check("[R10 木地板] 炸弹边缘上的木地板炸一次只算一遍", r[0] != 1, r)
     # known bug B3: a hard cell inside a stamp is surrounded by the stamp, so checkEnclose captures it (force) the same frame
     check("[R10 木地板] 炸弹中间的木地板炸一次也只算一遍 (不被同一帧的圈地直接占下)", r[1] != 1, r, bug="B3")
-    # known bug B4: consecutive 3x3 brush stamps overlap, so one walk past a hard cell gives it 2-3 coats
+    # (was B4) consecutive 3x3 brush stamps overlap, so one walk past a hard cell used to give it 2-3 coats
     ev("WB.clear(2,1,16,8); PB.hard[WB.idx(7,3)]=1; WB.place(0,3,4); PB.items.length=0; PB.spawnItem('brush',3,4); PB.step(1)")
     held("KeyD", "WB.move(0,40)")
     r = ev("[PB.full(WB.idx(6,3)), PB.full(WB.idx(7,3)), WB.cell(PB.players[0])[0]]")
-    check("[R10 木地板] 刷子从旁边走过一遍，旁边的木地板只算一遍", r[0] == 1 and r[2] >= 8 and r[1] != 1, r, bug="B4")
+    check("[R10 木地板] 刷子从旁边走过一遍，旁边的木地板只算一遍", r[0] == 1 and r[2] >= 8 and r[1] != 1, r)
+    # coats per cell in a rectangle: 2 = fully P1's, 1 = P1's first coat, 0 = nothing from P1
+    ev("""WB.coats = (x0,y0,x1,y1) => { const r={}; for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){ const i=WB.idx(x,y); if(PB.half[2*i]===255) continue;
+        r[x+','+y] = PB.full(i)===1 ? 2 : (PB.hardBy[i]===1 ? PB.hardHits[i] : 0); } return r; };
+        WB.allHard = (x0,y0,x1,y1) => { WB.clear(x0,y0,x1,y1); for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++) PB.hard[WB.idx(x,y)]=1; };""")
+    # brush + knock-back: P1 walks right with a brush over wooden floor, P2 bumps it two rows down mid-walk.
+    # The jump in position must not give any cell a second coat (brushAt is compared by position).
+    fresh("meadow")
+    r = ev("""(()=>{ WB.allHard(2,1,22,10); WB.park(1,36,27); WB.place(0,4,3); const p=PB.players[0]; p.brushT=4; p.brushAt=null; return WB.cell(p)[1]; })()""")
+    y0 = r
+    r = held("KeyD", """(()=>{ const p=PB.players[0], q=PB.players[1], b=PB.board; PB.step(16);
+        q.x=p.x; q.y=p.y-b.PR*1.2; q.ox=q.x; q.oy=q.y; q.frozenT=1e9; PB.step(1); WB.park(1,36,27); PB.step(30);
+        const c=WB.coats(2,1,22,10), v=Object.values(c);
+        return [WB.cell(p), v.filter(n=>n===1).length, Object.keys(c).filter(k=>c[k]>=2), Object.keys(c).filter(k=>c[k]&&+k.split(',')[1]>=6).length]; })()""")
+    check("[R10 木地板] 刷子走到一半被撞飞两排后继续走: 每格木地板只算一遍", r[0][1] >= y0 + 2 and r[1] >= 30 and not r[2] and r[3] > 0,
+          f"cell {r[0]} (start row {y0}), one coat={r[1]}, two coats={r[2][:6]}, coated rows>=6: {r[3]}")
+    # brush + rabbit hop: the landing tetromino is the landing spot's coat; the brush adds none on top of it in that
+    # frame, and walking on from the landing counts only the newly covered column. Same hop twice (Math.random
+    # pinned so the tetromino is the same), with and without a brush, compared cell by cell.
+    def hop_run(brush):
+        fresh("meadow", chars=("rabbit", "elephant"))
+        return ev(f"""(()=>{{ WB.allHard(3,6,26,24); WB.park(1,38,28); WB.place(0,12,15); const p=PB.players[0];
+            p.cd=0; p.mdx=1; p.mdy=0; p.face=1; p.brushT={4 if brush else 0}; p.brushAt=null;
+            const rnd=Math.random; Math.random=()=>.5;
+            try {{ PB.useSkill(p); let n=0; while(p.hop && n<60){{ PB.step(1); n++; }}
+              const land=WB.cell(p), a=WB.coats(3,6,26,24); return [land, a, p.brushAt]; }} finally {{ Math.random=rnd; }} }})()""")
+    def walk_on():
+        return held("KeyD", "(()=>{const r=Math.random; Math.random=()=>.5; try{ PB.step(6); return [WB.cell(PB.players[0]), WB.coats(3,6,26,24)]; } finally{ Math.random=r; }})()")
+    la, ca, _ = hop_run(False)
+    lb, cb, bat = hop_run(True); wb = walk_on()
+    centre = f"{la[0]},{la[1]}"
+    foot_a = {k for k in ca if ca[k] and k != centre}; foot_b = {k for k in cb if cb[k] and k != centre}
+    diff_walk = sorted((k, wb[1][k] - cb[k]) for k in cb if wb[1][k] != cb[k])
+    want_walk = sorted((f"{la[0] + 2},{la[1] + d}", 1) for d in (-1, 0, 1))
+    check("[R10 木地板] 刷子 + 兔兔跳跃: 落地那一帧只有俄罗斯方块的一遍，刷子不再叠加", la == lb and bat == la and foot_a == foot_b and max(cb.values()) <= 1,
+          f"land {la}/{lb} brushAt={bat} tetromino cells {len(foot_a)}/{len(foot_b)} max coats={max(cb.values())}")
+    check("[R10 木地板] 刷子 + 兔兔跳跃: 落地后往前走一格，只有新盖到的一列各加一遍", wb[0] == [la[0] + 1, la[1]] and diff_walk == want_walk,
+          f"walk to {wb[0]} extra={diff_walk}")
+    inv("木地板 / 刷子")
+    fresh("meadow")
+    ev("WB.park(1,38,28); WB.place(0,17,14)")
     # (was B1) panda's skill used to repaint its centre plus with force:true, skipping the second coat
     ev("(()=>{WB.clear(15,20,25,28); PB.hard[WB.idx(21,24)]=1; WB.place(0,20,24); const q=PB.players[0]; q.ch='panda'; q.cd=0; PB.useSkill(q);})()")
     r = ev("[PB.full(WB.idx(21,24)), PB.locked[WB.idx(21,24)], PB.locked[WB.idx(20,24)], PB.locked[WB.idx(19,24)]]")

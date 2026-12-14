@@ -608,7 +608,7 @@ function makePlayer(slot, ch, spawnCell) {
     id: slot + 1, slot, ch, c: PALETTE[CHAR_COLOR[ch]],
     name: slot < 2 && isHuman(slot) ? nameIn[slot].value.trim().slice(0, 8) : "",
     ai: ai ? { lv: aiLevel, plan: [], think: 0, stuckT: 0, lx: 0, ly: 0, dir: left ? 0 : Math.PI, phase: Math.random() * 6, pauseT: 0, wpT: 0 } : null,
-    x, y, ox: x, oy: y, kx: 0, ky: 0, speedT: 0, frozenT: 0, slowT: 0, brushT: 0, slideT: 0, dashT: 0, dashV: [1, 0], hop: null,
+    x, y, ox: x, oy: y, kx: 0, ky: 0, speedT: 0, frozenT: 0, slowT: 0, brushT: 0, brushAt: null, slideT: 0, dashT: 0, dashV: [1, 0], hop: null,
     cd: 3, squash: 0, moving: false, back: false, face: left ? 1 : -1, mdx: left ? 1 : -1, mdy: 0, lastCell: -1,
     keys: slot === 0 ? p1keys : [["ArrowUp"], ["ArrowDown"], ["ArrowLeft"], ["ArrowRight"]],
     skillKeys: slot === 0 ? (mode === "pve" ? ["KeyE", "Enter", "NumpadEnter", "ShiftRight", "Slash"] : ["KeyE"])
@@ -807,11 +807,13 @@ function stamp(p, cx, cy, offsets, o = {}) {
   return n;
 }
 function cellOf(p) { return [clamp(Math.floor((p.x - BX) / CELL), 0, COLS - 1), clamp(Math.floor((p.y - BY) / CELL), 0, ROWS - 1)]; }
+// the previous 3x3 brush stamp (p.brushAt = its centre) already gave this cell its coat for this walk
+const brushed = (p, x, y) => !!p.brushAt && Math.abs(x - p.brushAt[0]) <= 1 && Math.abs(y - p.brushAt[1]) <= 1;
 function paintAt(p, force) {
   const [cx, cy] = cellOf(p), i = cy * COLS + cx;
   const entering = i !== p.lastCell;
   p.lastCell = i;
-  paintCell(cx, cy, p.id, { hit: entering, force });
+  paintCell(cx, cy, p.id, { hit: entering && !brushed(p, cx, cy), force });
   return entering;
 }
 
@@ -949,7 +951,7 @@ function applyItem(p, it) {
     SFX.slow();
     for (const o of rivals(p)) { o.slowT = 3; floatText(o.x, o.y - 24, L().fSlow, "#6d5a9a"); }
   } else if (it.type === "brush") {
-    p.brushT = 4; floatText(p.x, p.y - 24, L().fBrush, p.c.dark);
+    p.brushT = 4; p.brushAt = null; floatText(p.x, p.y - 24, L().fBrush, p.c.dark);
   }
 }
 
@@ -1245,6 +1247,7 @@ function updatePlayers(dt) {
           p.x = BX + (cx + .5) * CELL; p.y = BY + (cy + .5) * CELL;
         }
         p.ox = p.x; p.oy = p.y;
+        if (p.brushT > 0) p.brushAt = [cx, cy];                         // the landing stamp is this spot's coat: the brush adds none on top of it
         const t = tetroOffsets();
         stamp(p, cx, cy, t.offs, { ripple: true });
         burst(p.x, p.y, p.c.paint, 26, 240); SFX.stamp();
@@ -1302,15 +1305,23 @@ function updatePlayers(dt) {
     clampToBoard(p); collideVoid(p);
     const entering = paintAt(p);
     const [cx, cy] = cellOf(p);
-    if (p.dashT > 0 || p.slideT > 0) {                                  // 3-wide stripe
-      const [dx, dy] = moveDir(p), qx = Math.round(-dy), qy = Math.round(dx);
-      paintCell(cx + qx, cy + qy, p.id, { hit: entering, quiet: true });
-      paintCell(cx - qx, cy - qy, p.id, { hit: entering, quiet: true });
+    const stripe = p.dashT > 0 || p.slideT > 0;
+    let qx = 0, qy = 0;
+    if (stripe) {                                                       // 3-wide stripe
+      const [dx, dy] = moveDir(p); qx = Math.round(-dy); qy = Math.round(dx);
+      paintCell(cx + qx, cy + qy, p.id, { hit: entering && !brushed(p, cx + qx, cy + qy), quiet: true });
+      paintCell(cx - qx, cy - qy, p.id, { hit: entering && !brushed(p, cx - qx, cy - qy), quiet: true });
     }
     if (p.brushT > 0 && entering) {
-      const sq = []; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) sq.push([x, y]);
-      stamp(p, cx, cy, sq);
-    }
+      // 3x3 brush. One walk past a wooden tile = one coat: a cell counts only if the previous brush stamp did
+      // not cover it (compared by position, so after a knock-back that threw us far there is simply no overlap;
+      // a hop landing sets brushAt to the landing cell), and the centre / stripe cells were decided above.
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+        const done = (!x && !y) || (stripe && ((x === qx && y === qy) || (x === -qx && y === -qy)));
+        paintCell(cx + x, cy + y, p.id, { hit: !done && !brushed(p, cx + x, cy + y), quiet: true });
+      }
+      p.brushAt = [cx, cy];
+    } else if (entering) p.brushAt = null;                              // brush over: forget the last stamp after one more step
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
       if (Math.hypot(p.x - it.x, p.y - it.y) < PR + 12) { items.splice(i, 1); applyItem(p, it); }
@@ -2362,7 +2373,7 @@ requestAnimationFrame(frame);
 window.PB = {
   W, H, get state() { return state; }, get counts() { return counts; }, get players() { return players; },
   get items() { return items; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; },
-  get half() { return half; }, get locked() { return locked; }, get hard() { return hard; }, get lockTile() { return lockTile; },
+  get half() { return half; }, get locked() { return locked; }, get hard() { return hard; }, get hardHits() { return hardHits; }, get hardBy() { return hardBy; }, get lockTile() { return lockTile; },
   get lines() { return lines; }, get eggs() { return eggs; },
   get board() { return { COLS, ROWS, CELL, BX, BY, BW, BH, PLAY, TOTAL, PR, stage: stageName }; },
   get wall() { return wall; }, get rocks() { return rocks; }, get hedges() { return hedges; }, hedgeFrame: i => HEDGE_FRAMES[hedgeFrame(i)], get stageFix() { return stageFix; }, hiddenCell, buildStage,
