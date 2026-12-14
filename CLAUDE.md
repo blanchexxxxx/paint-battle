@@ -1,6 +1,6 @@
 # Agent 工作流规范
 
-> 版本：1.0 · 最后更新：2026-12-14 · 状态：生效（项目主人在 prompt #22 要求严格遵循）
+> 版本：1.1（加「改了绘制代码必须测帧率」） · 最后更新：2026-12-14 · 状态：生效（项目主人在 prompt #22 要求严格遵循）
 > 项目本身的情况（代码结构、素材规则、测试命令、prompt 记录）见 [HANDOFF.md](HANDOFF.md)，开工前两份都要读。
 
 本文件规定在本仓库工作的所有 AI agent 怎么干活：怎么隔离、怎么调度、怎么决策、怎么交付。
@@ -173,6 +173,7 @@ PR 描述里写清楚更新了哪份文档、记了什么坑。**没写文档等
 - **CI**：仓库目前没有 GitHub Actions。在补上 CI 之前，规则 2.1 里的「CI 绿」指本地跑完 HANDOFF.md 第 4 节的测试并且全部通过，PR 描述里贴通过数（例如 `e2e 75/75`）。
 - **合并即上线**：main 合并后 GitHub Pages 约 1 分钟更新，线上版就是 zemi 展示用的版本。合并后要用 `tests/e2e_test.py out https://blanchexxxxx.github.io/paint-battle/ chrome` 测一遍线上版。
 - **构建产物**：改了 `src/game.html` 或 `assets_final/` 就要 `python build.py`，`src/game.html` 和 `index.html` 一起提交。
+- **改了绘制代码必须测帧率**：动了 `render`、`draw*`、`floorLayer` / `tileAtlas` 这类缓存图层，或者素材尺寸，就必须跑 `python tests/fps_test.py`，PR 里贴各关、DPR 1 / DPR 2 的帧率数字。其他测试都用 `PB.step` 快进，测不到渲染性能（PR #2 的水面让线上版从约 100 fps 掉到约 15 fps，所有测试都是绿的）。
 - **UI 验收的两个断点**：桌面 1000×860（和 README 截图一致），移动 375×812。画面是一张按比例缩放的 canvas，要量 canvas 实际像素尺寸和关键元素位置，贴实测数字。
 - **素材**：只能用开源素材，不能自己画（详见 HANDOFF.md 第 1 节）。下载的素材包放会话临时目录或 `assets_src/`（已忽略），不进仓库。
 - **prompt 记录**：项目主人的每条 prompt 追加到本机 `文档\zemi_prompts\prompt记录.txt`，绝不提交。
